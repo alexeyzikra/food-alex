@@ -1,0 +1,2913 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3eee4">
+  <meta name="description" content="Личный дневник приёмов пищи: записи в SQLite, до 5 фотографий на приём, файлы в папке проекта, просмотр по дням и резервные копии.">
+  <title>Что я ел — дневник приёмов пищи</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23b95a3d'/%3E%3Cpath d='M16 33h32c0 10-7 17-16 17S16 43 16 33Z' fill='%23fff7eb'/%3E%3Cpath d='M25 25c0-3 3-3 3-6M32 25c0-3 3-3 3-6M39 25c0-3 3-3 3-6' fill='none' stroke='%23fff7eb' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --paper: #f3eee4;
+      --surface: #fffdf8;
+      --surface-soft: #fbf7f0;
+      --ink: #25261f;
+      --ink-soft: #56564c;
+      --muted: #6e6a60;
+      --line: rgba(40, 39, 31, .12);
+      --line-strong: rgba(40, 39, 31, .22);
+      --accent: #ad4e31;
+      --accent-dark: #923d23;
+      --accent-soft: #f6e3d8;
+      --green: #354a3f;
+      --green-soft: #e7ece7;
+      --danger: #b33a2f;
+      --shadow: 0 18px 45px -28px rgba(52, 44, 30, .35);
+      --radius-lg: 26px;
+      --radius-md: 18px;
+      --radius-sm: 14px;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --sans: "Avenir Next", Avenir, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        radial-gradient(1100px 700px at 85% -10%, rgba(214, 137, 100, .17), transparent 62%),
+        radial-gradient(900px 600px at -10% 15%, rgba(97, 124, 101, .13), transparent 60%),
+        var(--paper);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      color-scheme: light;
+      overflow-x: hidden;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:disabled, input:disabled, textarea:disabled { cursor: not-allowed; }
+    img { display: block; max-width: 100%; }
+    a { color: inherit; }
+    ::selection { background: rgba(185, 90, 61, .2); }
+    svg { flex: none; }
+    :focus-visible { outline: 3px solid rgba(185, 90, 61, .4); outline-offset: 2px; }
+
+    .skip-link {
+      position: fixed;
+      top: -80px;
+      left: 16px;
+      z-index: 1000;
+      padding: 10px 15px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fffdf8;
+      font-size: 13px;
+      text-decoration: none;
+      transition: top .18s ease;
+    }
+    .skip-link:focus { top: 16px; }
+    .visually-hidden {
+      position: absolute !important;
+      width: 1px; height: 1px;
+      padding: 0; margin: -1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .page {
+      width: min(100%, 1232px);
+      margin: 0 auto;
+      padding: 28px 32px 84px;
+    }
+
+    /* Шапка */
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 36px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
+    .brand-mark {
+      width: 48px; height: 48px;
+      flex: none;
+      border-radius: 15px;
+      overflow: hidden;
+      box-shadow: 0 10px 22px -12px rgba(137, 71, 45, .6);
+    }
+    .brand-mark svg { width: 100%; height: 100%; }
+    .brand-name {
+      display: block;
+      font-family: var(--serif);
+      font-size: 29px;
+      font-weight: 400;
+      line-height: .95;
+      letter-spacing: -.025em;
+    }
+    .brand-sub {
+      display: block;
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+    }
+    .header-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex: none;
+      padding: 10px 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, .74);
+      color: var(--ink-soft);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 20px -20px rgba(0, 0, 0, .3);
+      transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .header-button svg { width: 16px; height: 16px; }
+    .header-button-short { display: none; }
+    .header-button:hover:not(:disabled) {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: rgba(40, 39, 31, .34);
+      transform: translateY(-1px);
+    }
+    .header-button:disabled { opacity: .45; }
+
+    .banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 22px;
+      padding: 14px 16px;
+      border: 1px solid #e7b5a8;
+      border-radius: 16px;
+      background: #f9e3dd;
+      color: #783728;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .banner svg { width: 20px; height: 20px; margin-top: 1px; }
+    .banner strong { display: block; font-weight: 700; }
+    .banner span { display: block; opacity: .86; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 384px;
+      gap: 34px;
+      align-items: start;
+    }
+
+    /* День */
+    .day-panel { min-width: 0; scroll-margin-top: 20px; }
+    .day-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 18px 24px;
+      margin-bottom: 20px;
+    }
+    .eyebrow {
+      margin: 0 0 7px;
+      color: var(--accent);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(38px, 4.3vw, 52px);
+      font-weight: 400;
+      line-height: 1;
+      letter-spacing: -.03em;
+    }
+    .day-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .round-button {
+      display: inline-grid;
+      place-items: center;
+      width: 42px; height: 42px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: rgba(255, 253, 248, .72);
+      color: var(--ink-soft);
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .round-button svg { width: 18px; height: 18px; }
+    .round-button:hover:not(:disabled) {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+    .round-button:disabled { opacity: .35; }
+    .date-jump {
+      display: flex;
+      align-items: center;
+      height: 42px;
+      padding: 0 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, .72);
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    .date-jump:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(185, 90, 61, .12);
+    }
+    .date-jump input {
+      height: 100%;
+      min-width: 132px;
+      padding: 0 4px;
+      border: 0;
+      outline: none;
+      background: transparent;
+      color: var(--ink-soft);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color-scheme: light;
+    }
+    .date-jump input::-webkit-calendar-picker-indicator { opacity: .6; cursor: pointer; }
+    .pill-button {
+      height: 42px;
+      padding: 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 253, 248, .72);
+      color: var(--ink-soft);
+      font-size: 13px;
+      font-weight: 600;
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .pill-button:hover:not(:disabled) {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+    .pill-button:disabled { opacity: .38; }
+
+    .week-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px;
+      margin-bottom: 18px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(255, 253, 248, .68);
+      box-shadow: 0 14px 30px -30px rgba(52, 44, 30, .35);
+    }
+    .week-day {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+      min-height: 74px;
+      padding: 10px 4px 7px;
+      border: 1px solid transparent;
+      border-radius: 16px;
+      background: transparent;
+      color: var(--ink);
+      transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+    }
+    .week-day:hover:not(:disabled):not(.is-selected) {
+      background: var(--surface);
+      border-color: var(--line);
+      transform: translateY(-1px);
+    }
+    .week-day:disabled { opacity: .32; }
+    .week-day-name {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .week-day-num {
+      font-family: var(--serif);
+      font-size: 24px;
+      line-height: 1.15;
+      font-weight: 400;
+      font-variant-numeric: tabular-nums;
+    }
+    .week-day-dot {
+      width: 5px; height: 5px;
+      margin-top: 2px;
+      border-radius: 50%;
+      background: transparent;
+    }
+    .week-day.has-entries .week-day-dot { background: var(--accent); }
+    .week-day.is-today .week-day-num { color: var(--accent); }
+    .week-day.is-selected {
+      background: var(--green);
+      border-color: var(--green);
+      color: #fffdf8;
+      box-shadow: 0 12px 20px -14px rgba(53, 74, 63, .75);
+    }
+    .week-day.is-selected .week-day-name { color: rgba(255, 253, 248, .68); }
+    .week-day.is-selected .week-day-num { color: #fffdf8; }
+    .week-day.is-selected.has-entries .week-day-dot { background: #f1c99c; }
+
+    .day-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 20px;
+      margin: 0 4px 14px;
+    }
+    .day-summary { margin: 0; color: var(--muted); font-size: 13px; }
+
+    /* Записи */
+    .entries { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .meal-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      animation: rise .4s cubic-bezier(.2, .7, .2, 1) both;
+      animation-delay: calc(var(--i, 0) * 45ms);
+      transition: border-color .18s ease, box-shadow .18s ease;
+    }
+    .meal-card.has-photo { grid-template-columns: 216px minmax(0, 1fr); }
+    .meal-card.is-editing {
+      border-color: rgba(185, 90, 61, .58);
+      box-shadow: 0 22px 48px -30px rgba(185, 90, 61, .6);
+    }
+    .meal-media {
+      display: grid;
+      gap: 2px;
+      width: 100%;
+      height: 100%;
+      min-height: 218px;
+      overflow: hidden;
+      background: #e8e0d2;
+    }
+    .meal-media.count-1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+    .meal-media.count-2 { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+    .meal-media.count-3 { grid-template-columns: 1.15fr 1fr; grid-template-rows: 1fr 1fr; }
+    .meal-media.count-3 > .meal-photo:first-child { grid-row: 1 / span 2; }
+    .meal-media.count-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+    .meal-photo {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      background: #e8e0d2;
+      cursor: zoom-in;
+    }
+    .meal-photo img {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transition: transform .55s cubic-bezier(.2, .7, .2, 1);
+    }
+    .meal-photo:hover img { transform: scale(1.035); }
+    .meal-photo:focus-visible { outline: 3px solid rgba(185, 90, 61, .45); outline-offset: -3px; }
+    .photo-more {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(20, 19, 15, .56);
+      color: #fffdf8;
+      font-family: var(--serif);
+      font-size: 30px;
+      font-weight: 400;
+      line-height: 1;
+      pointer-events: none;
+    }
+    .meal-body {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      min-width: 0;
+      padding: 22px 24px;
+    }
+    .meal-card:not(.has-photo) .meal-body { padding: 24px 26px 26px; }
+    .meal-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .slot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: 100%;
+      padding: 5px 11px 5px 9px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .09em;
+      line-height: 1.35;
+      text-transform: uppercase;
+    }
+    .slot-badge span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .slot-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+    .slot-breakfast { background: #f6e8d2; color: #8b5920; }
+    .slot-lunch { background: #f7e0d6; color: #98452f; }
+    .slot-dinner { background: #dfe8e0; color: #3e5749; }
+    .slot-other { background: #ece1ec; color: #674b64; }
+    .meal-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity .18s ease;
+    }
+    .meal-card:hover .meal-actions,
+    .meal-card:focus-within .meal-actions { opacity: 1; }
+    .card-action {
+      display: inline-grid;
+      place-items: center;
+      width: 32px; height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      transition: background .18s ease, color .18s ease;
+    }
+    .card-action svg { width: 17px; height: 17px; }
+    .card-action:hover { background: var(--surface-soft); color: var(--ink); }
+    .card-action[data-action="delete"]:hover { background: #fbebe6; color: var(--danger); }
+    .meal-caption {
+      margin: 11px 0 0;
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+      line-height: 1.36;
+      letter-spacing: -.005em;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 42px 30px 38px;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--radius-lg);
+      background: rgba(255, 253, 248, .5);
+      text-align: center;
+    }
+    .empty-art { width: 188px; height: auto; margin-bottom: 8px; }
+    .empty-title {
+      margin: 0 0 7px;
+      font-family: var(--serif);
+      font-size: 27px;
+      font-weight: 400;
+      letter-spacing: -.015em;
+    }
+    .empty-text {
+      max-width: 380px;
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+    .secondary-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 9px 18px;
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      transition: background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .secondary-button:hover:not(:disabled) {
+      background: #fff;
+      border-color: rgba(40, 39, 31, .35);
+      transform: translateY(-1px);
+    }
+    .placeholder-card {
+      padding: 34px 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: rgba(255, 253, 248, .55);
+      color: var(--muted);
+      font-size: 14px;
+      text-align: center;
+    }
+
+    /* Форма */
+    .composer { min-width: 0; scroll-margin-top: 20px; }
+    .composer-card {
+      position: relative;
+      overflow: hidden;
+      padding: 28px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: 0 24px 55px -36px rgba(78, 58, 33, .55);
+    }
+    .composer-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--accent), #dba56a 55%, var(--green));
+      opacity: .9;
+    }
+    .composer-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .composer h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 27px;
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+    }
+    .text-button {
+      flex: none;
+      margin-top: 2px;
+      padding: 4px 0;
+      border: 0;
+      background: none;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .text-button:hover { color: var(--accent-dark); }
+    .composer-hint {
+      margin: 8px 0 21px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    .field { margin: 0 0 17px; }
+    .label {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      color: var(--ink-soft);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .label--sub { margin-top: 12px; }
+    .optional {
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: .03em;
+      text-transform: none;
+    }
+    .slot-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .slot-option { position: relative; display: block; }
+    .slot-option input {
+      position: absolute;
+      top: 0; left: 0;
+      width: 1px; height: 1px;
+      margin: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .slot-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      color: var(--ink-soft);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+    }
+    .slot-chip svg { width: 17px; height: 17px; opacity: .68; }
+    .slot-option:hover .slot-chip { border-color: var(--line-strong); }
+    .slot-option input:checked + .slot-chip {
+      border-color: var(--green);
+      background: var(--green);
+      color: #fffdf8;
+      box-shadow: 0 10px 20px -15px rgba(30, 52, 41, .75);
+    }
+    .slot-option input:checked + .slot-chip svg { opacity: .95; }
+    .slot-option input:focus-visible + .slot-chip {
+      outline: 3px solid rgba(185, 90, 61, .35);
+      outline-offset: 2px;
+    }
+    .slot-chip:active { transform: scale(.99); }
+    .custom-field { margin-top: 11px; }
+    .input {
+      display: block;
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 14px;
+      line-height: 1.4;
+      transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+    }
+    .input::placeholder { color: #776f63; opacity: 1; }
+    .input:hover:not(:disabled) { border-color: var(--line-strong); }
+    .input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #fffdf8;
+      box-shadow: 0 0 0 3px rgba(185, 90, 61, .12);
+    }
+    .input[aria-invalid="true"] { border-color: var(--danger); }
+    .input:disabled { opacity: .55; }
+    textarea.input { min-height: 76px; resize: vertical; }
+    input[type="date"].input {
+      height: 46px;
+      padding-top: 0;
+      padding-bottom: 0;
+      color-scheme: light;
+    }
+    input[type="date"].input::-webkit-date-and-time-value { text-align: left; }
+    .field-error, .form-error {
+      margin: 7px 0 0;
+      color: var(--danger);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .form-error {
+      margin: 0 0 12px;
+      padding: 9px 11px;
+      border: 1px solid #f0c6bb;
+      border-radius: 12px;
+      background: #fbebe6;
+    }
+    .photo-field { position: relative; }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+      gap: 8px;
+    }
+    .photo-grid.is-empty { grid-template-columns: 1fr; }
+    .photo-tile,
+    .photo-add {
+      position: relative;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      border-radius: 16px;
+      aspect-ratio: 1 / 1;
+    }
+    .photo-tile {
+      border: 1px solid var(--line);
+      background: #e6ddcf;
+    }
+    .photo-tile img { width: 100%; height: 100%; object-fit: cover; }
+    .photo-add {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+      padding: 10px;
+      border: 1px dashed #cfc1af;
+      background: var(--surface-soft);
+      color: var(--ink-soft);
+      font: inherit;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .18s ease, background .18s ease;
+    }
+    .photo-add:hover:not(:disabled) { border-color: var(--accent); background: #fdf6f0; }
+    .photo-add:focus-visible { outline: 3px solid rgba(185, 90, 61, .3); outline-offset: 2px; }
+    .photo-add:disabled { opacity: .58; }
+    .photo-add svg { width: 22px; height: 22px; margin-bottom: 2px; color: var(--accent); }
+    .photo-add strong { font-size: 12px; font-weight: 600; line-height: 1.25; }
+    .photo-add small { color: var(--muted); font-size: 10.5px; line-height: 1.3; }
+    .photo-grid.is-empty .photo-add { aspect-ratio: auto; min-height: 110px; }
+    .photo-field.is-dragging .photo-add { border-color: var(--accent); background: #fdf0e8; }
+    .photo-remove {
+      position: absolute;
+      top: 7px;
+      right: 7px;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      width: 27px;
+      height: 27px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, .62);
+      border-radius: 50%;
+      background: rgba(34, 33, 27, .68);
+      color: #fff;
+      font-size: 17px;
+      line-height: 1;
+      backdrop-filter: blur(6px);
+      transition: background .18s ease;
+    }
+    .photo-remove:hover:not(:disabled) { background: rgba(153, 46, 37, .92); }
+    .photo-remove:disabled { opacity: .45; }
+    .primary-button {
+      appearance: none;
+      width: 100%;
+      min-height: 49px;
+      padding: 11px 18px;
+      border: 0;
+      border-radius: 15px;
+      background: var(--accent);
+      color: #fffaf4;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: .01em;
+      box-shadow: 0 16px 24px -16px rgba(151, 68, 43, .7);
+      transition: background .18s ease, transform .18s ease, box-shadow .18s ease, opacity .18s ease;
+    }
+    .primary-button:hover:not(:disabled) {
+      background: var(--accent-dark);
+      transform: translateY(-1px);
+    }
+    .primary-button:active:not(:disabled) { transform: translateY(0); }
+    .primary-button:disabled { opacity: .55; transform: none; box-shadow: none; }
+    .local-note {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      margin: 16px 0 0;
+      color: var(--muted);
+      font-size: 11.5px;
+      line-height: 1.45;
+    }
+    .local-note svg { width: 14px; height: 14px; margin-top: 2px; }
+
+    /* Кнопка для узких экранов */
+    .mobile-add { display: none; }
+
+    /* Диалоги */
+    .dialog {
+      width: min(560px, calc(100vw - 32px));
+      max-width: min(560px, calc(100vw - 32px));
+      max-height: calc(100vh - 32px);
+      padding: 0;
+      overflow: visible;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+    .dialog::backdrop {
+      background: rgba(27, 25, 20, .46);
+      backdrop-filter: blur(5px);
+    }
+    .dialog-card {
+      position: relative;
+      max-height: calc(100vh - 32px);
+      padding: 28px;
+      overflow: auto;
+      border: 1px solid rgba(255, 255, 255, .55);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: 0 30px 80px -25px rgba(0, 0, 0, .5);
+      animation: dialog-in .22s cubic-bezier(.2, .7, .2, 1) both;
+    }
+    @keyframes dialog-in {
+      from { opacity: 0; transform: translateY(8px) scale(.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .dialog-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 14px;
+    }
+    .dialog h2 {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: 31px;
+      font-weight: 400;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+    }
+    .dialog p { color: var(--ink-soft); font-size: 13.5px; line-height: 1.6; }
+    .dialog code {
+      padding: 2px 5px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: .88em;
+      white-space: nowrap;
+    }
+    .dialog-text { margin: 0 0 20px; }
+    .dialog--small { width: min(420px, calc(100vw - 32px)); max-width: min(420px, calc(100vw - 32px)); }
+    .dialog--small .dialog-card { padding: 26px; }
+    .dialog--small h2 { font-size: 28px; margin-bottom: 9px; }
+    .dialog--small p { margin: 0; }
+    .icon-button {
+      display: inline-grid;
+      place-items: center;
+      width: 36px; height: 36px;
+      flex: none;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      transition: background .18s ease, color .18s ease, border-color .18s ease;
+    }
+    .icon-button svg { width: 17px; height: 17px; }
+    .icon-button:hover { background: var(--surface-soft); color: var(--ink); border-color: var(--line-strong); }
+    .data-actions { display: grid; gap: 10px; margin-bottom: 14px; }
+    .data-action {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      text-align: left;
+      transition: border-color .18s ease, background .18s ease, transform .18s ease;
+    }
+    .data-action:hover:not(:disabled) {
+      border-color: var(--line-strong);
+      background: #fff;
+      transform: translateY(-1px);
+    }
+    .data-action:disabled { opacity: .5; }
+    .data-action-icon {
+      display: grid;
+      place-items: center;
+      width: 40px; height: 40px;
+      flex: none;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .data-action:nth-child(2) .data-action-icon { background: var(--green-soft); color: var(--green); }
+    .data-action-icon svg { width: 19px; height: 19px; }
+    .data-action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .data-action-text strong { font-size: 14px; font-weight: 600; }
+    .data-action-text small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+    .data-meta { margin: 0 0 8px !important; color: var(--muted) !important; font-size: 12px !important; line-height: 1.5 !important; }
+    .data-status { margin: 0 !important; font-size: 12.5px !important; line-height: 1.5 !important; }
+    .data-status:empty { display: none; }
+    .data-status[data-tone="success"] { color: #3f6a52 !important; }
+    .data-status[data-tone="error"] { color: var(--danger) !important; }
+    .data-danger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    .data-danger strong { display: block; color: var(--ink); font-size: 13px; font-weight: 600; }
+    .data-danger small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+    .danger-link {
+      flex: none;
+      padding: 4px 0;
+      border: 0;
+      background: none;
+      color: var(--danger);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .danger-link:hover:not(:disabled) { color: #8d281f; }
+    .danger-link:disabled { opacity: .4; }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+    .danger-button {
+      appearance: none;
+      min-height: 40px;
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--danger);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      transition: background .18s ease, transform .18s ease;
+    }
+    .danger-button:hover:not(:disabled) { background: #992e25; transform: translateY(-1px); }
+    .danger-button:disabled { opacity: .55; transform: none; }
+
+    /* Просмотр фото */
+    .photo-dialog {
+      width: fit-content;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 32px);
+      margin: auto;
+      padding: 0;
+      overflow: visible;
+      border: 0;
+      background: transparent;
+      color: #fffdf8;
+    }
+    .photo-dialog::backdrop { background: rgba(17, 16, 13, .82); backdrop-filter: blur(7px); }
+    .photo-viewer {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      border-radius: 18px;
+      background: #14130f;
+      box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .7);
+      line-height: 0;
+    }
+    .photo-viewer img {
+      display: block;
+      width: auto;
+      height: auto;
+      max-width: min(92vw, 1100px);
+      max-height: 78vh;
+      object-fit: contain;
+      background: #14130f;
+    }
+    .viewer-close {
+      position: absolute;
+      top: 12px; right: 12px;
+      display: grid;
+      place-items: center;
+      width: 38px; height: 38px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, .25);
+      border-radius: 50%;
+      background: rgba(20, 19, 15, .62);
+      color: #fff;
+      backdrop-filter: blur(8px);
+      z-index: 2;
+      transition: background .18s ease;
+    }
+    .viewer-close:hover { background: rgba(20, 19, 15, .85); }
+    .viewer-close svg { width: 18px; height: 18px; }
+    .viewer-nav {
+      position: absolute;
+      top: 50%;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, .25);
+      border-radius: 50%;
+      background: rgba(20, 19, 15, .62);
+      color: #fff;
+      backdrop-filter: blur(8px);
+      transform: translateY(-50%);
+      transition: background .18s ease;
+    }
+    .viewer-nav:hover { background: rgba(20, 19, 15, .85); }
+    .viewer-nav svg { width: 20px; height: 20px; }
+    .viewer-prev { left: 12px; }
+    .viewer-next { right: 12px; }
+    .viewer-bar {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 1;
+      padding: 70px 22px 18px;
+      border-radius: 0 0 18px 18px;
+      background: linear-gradient(to top, rgba(10, 10, 8, .82), rgba(10, 10, 8, .34) 58%, transparent);
+      color: #f7f0e5;
+      line-height: 1.4;
+      pointer-events: none;
+    }
+    .viewer-bar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 3px;
+    }
+    .viewer-slot {
+      display: inline-block;
+      margin-bottom: 3px;
+      color: #e4b898;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .viewer-bar-head .viewer-slot { margin-bottom: 0; }
+    .viewer-counter {
+      color: rgba(255, 253, 248, .82);
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .viewer-caption {
+      margin: 0;
+      color: #fffdf8;
+      font-family: var(--serif);
+      font-size: 20px;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      text-shadow: 0 1px 12px rgba(0, 0, 0, .45);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 100;
+      max-width: calc(100vw - 32px);
+      padding: 11px 16px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fffdf8;
+      font-size: 13px;
+      font-weight: 500;
+      text-align: center;
+      box-shadow: 0 20px 45px -20px rgba(0, 0, 0, .55);
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 18px);
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
+
+    .noscript {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: grid;
+      place-items: center;
+      padding: 32px;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      text-align: center;
+    }
+
+    .setup-screen {
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+      min-height: 100dvh;
+      padding: 28px;
+    }
+    .setup-card {
+      width: min(100%, 640px);
+      padding: 34px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+    }
+    .setup-card h1 {
+      margin: 0 0 15px;
+      font-family: var(--serif);
+      font-size: 37px;
+      font-weight: 400;
+      line-height: 1.12;
+      letter-spacing: -.02em;
+    }
+    .setup-card p {
+      margin: 0 0 14px;
+      color: var(--ink-soft);
+      font-size: 14.5px;
+      line-height: 1.6;
+    }
+    .setup-card ol {
+      margin: 0 0 16px;
+      padding-left: 22px;
+      color: var(--ink-soft);
+      font-size: 14.5px;
+      line-height: 1.65;
+    }
+    .setup-card li { margin-bottom: 7px; }
+    .setup-card code {
+      padding: 2px 6px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: .92em;
+      white-space: nowrap;
+    }
+    .setup-card a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .setup-card .setup-muted { margin: 18px 0 0; color: var(--muted); font-size: 12.5px; }
+    @media (max-width: 620px) {
+      .setup-screen { padding: 18px; }
+      .setup-card { padding: 25px 21px; }
+      .setup-card h1 { font-size: 31px; }
+    }
+
+    /* Адаптивность */
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: minmax(0, 1fr) 350px; gap: 24px; }
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+      .composer { width: 100%; max-width: 620px; }
+      .mobile-add {
+        position: fixed;
+        right: max(20px, env(safe-area-inset-right));
+        bottom: max(20px, env(safe-area-inset-bottom));
+        z-index: 40;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 14px 20px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--green);
+        color: #fffdf8;
+        font-size: 14px;
+        font-weight: 600;
+        box-shadow: 0 18px 40px -18px rgba(27, 43, 35, .72);
+        transition: background .18s ease, transform .18s ease, opacity .2s ease, visibility .2s ease;
+      }
+      .mobile-add.is-hidden { visibility: hidden; opacity: 0; pointer-events: none; transform: translateY(12px); }
+      .mobile-add svg { width: 18px; height: 18px; }
+      .mobile-add:hover { background: #2a3e34; transform: translateY(-1px); }
+      .toast { bottom: 88px; }
+    }
+    @media (max-width: 720px) {
+      .page { padding: 20px 18px 100px; }
+      .site-header { margin-bottom: 28px; }
+      .day-header { gap: 16px; }
+      .week-strip { gap: 4px; padding: 7px; border-radius: 20px; }
+      .week-day { min-height: 66px; padding: 8px 2px 6px; border-radius: 14px; }
+      .week-day-num { font-size: 22px; }
+      .round-button { width: 40px; height: 40px; }
+      .date-jump { height: 40px; }
+      .pill-button { height: 40px; padding: 0 14px; }
+      .meal-card.has-photo { grid-template-columns: minmax(0, 1fr); }
+      .meal-card.has-photo .meal-media { height: auto; min-height: 0; aspect-ratio: 4 / 3; }
+      .meal-body { padding: 18px 20px 20px; }
+      .meal-card:not(.has-photo) .meal-body { padding: 21px 21px 23px; }
+      .meal-caption { font-size: 21px; }
+      .composer-card { padding: 23px 20px; border-radius: 22px; }
+      .empty-state { padding: 32px 20px 30px; }
+      .empty-art { width: 165px; }
+      .empty-title { font-size: 24px; }
+      .dialog-card { padding: 23px 20px; border-radius: 22px; }
+      .dialog h2 { font-size: 28px; }
+      .viewer-nav { width: 38px; height: 38px; }
+      .viewer-prev { left: 8px; }
+      .viewer-next { right: 8px; }
+    }
+    @media (max-width: 620px) {
+      .brand-sub { display: none; }
+      .brand-name { font-size: 27px; }
+      .header-button { height: 42px; padding: 0 14px; }
+      .header-button-long { display: none; }
+      .header-button-short { display: inline; }
+      .dialog-head .eyebrow { margin-bottom: 5px; }
+    }
+    @media (max-width: 420px) {
+      .week-strip { gap: 2px; padding: 5px; }
+      .week-day { min-height: 62px; padding: 7px 1px 5px; }
+      .week-day-name { font-size: 9px; letter-spacing: .06em; }
+      .week-day-num { font-size: 21px; }
+      .day-nav { gap: 6px; }
+      .date-jump input { min-width: 118px; }
+      .slot-chip { padding: 0 10px; font-size: 12.5px; }
+      .mobile-add { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 13px 16px; font-size: 13px; }
+      .toast { bottom: 82px; }
+      .data-danger { align-items: flex-start; flex-direction: column; gap: 9px; }
+    }
+    @media (hover: none) {
+      .meal-actions { opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: .001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#entries">Перейти к записям</a>
+
+  <div class="page">
+    <header class="site-header">
+      <div class="brand" aria-label="Что я ел — дневник приёмов пищи">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <rect width="48" height="48" rx="15" fill="#b95a3d"/>
+            <path d="M11 25h26c0 8.6-5.8 14.4-13 14.4S11 33.6 11 25Z" fill="#fff7eb"/>
+            <path d="M18.3 19.4c0-2.6 2.5-2.7 2.5-5.2M23.9 19.4c0-2.6 2.5-2.7 2.5-5.2M29.5 19.4c0-2.6 2.5-2.7 2.5-5.2" stroke="#fff7eb" stroke-width="2" stroke-linecap="round"/>
+            <path d="M18.5 29.2c3.1 2.7 7.6 2.7 10.7 0" stroke="#b95a3d" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">что я ел</span>
+          <span class="brand-sub">дневник приёмов пищи</span>
+        </span>
+      </div>
+      <button class="header-button" id="openDataBtn" type="button" aria-label="Резервная копия" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v3h16v-3"/>
+        </svg>
+        <span class="header-button-long">Резервная копия</span>
+        <span class="header-button-short">Копия</span>
+      </button>
+    </header>
+
+    <main>
+      <div class="banner" id="storageBanner" role="alert" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 9v4M12 17h.01"/>
+          <path d="M10.3 3.8 2.2 18a2 2 0 0 0 1.8 3h16a2 2 0 0 0 1.8-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/>
+        </svg>
+        <div>
+          <strong>Не удалось подключиться к локальному серверу.</strong>
+          <span>Записи сейчас не сохранятся. Проверьте, что окно Терминала с сервером открыто, и обновите страницу.</span>
+        </div>
+      </div>
+
+      <div class="layout">
+        <section class="day-panel" id="dayPanel" aria-labelledby="dayTitle">
+          <div class="day-header">
+            <div class="day-heading">
+              <p class="eyebrow" id="dayEyebrow">Сегодня</p>
+              <h1 id="dayTitle">Сегодня</h1>
+            </div>
+            <div class="day-nav" role="group" aria-label="Навигация по дням">
+              <button class="round-button" id="prevDayBtn" type="button" aria-label="Предыдущий день">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6"/>
+                </svg>
+              </button>
+              <label class="date-jump">
+                <span class="visually-hidden">Открыть день</span>
+                <input type="date" id="dateInput" aria-label="Выбрать день">
+              </label>
+              <button class="round-button" id="nextDayBtn" type="button" aria-label="Следующий день">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6"/>
+                </svg>
+              </button>
+              <button class="pill-button" id="todayBtn" type="button">Сегодня</button>
+            </div>
+          </div>
+
+          <div class="week-strip" id="weekStrip" aria-label="Дни недели"></div>
+          <div class="day-meta">
+            <p class="day-summary" id="daySummary" aria-live="polite"></p>
+          </div>
+          <div class="entries" id="entries" aria-live="polite"></div>
+        </section>
+
+        <aside class="composer" id="composer" aria-labelledby="formTitle">
+          <div class="composer-card">
+            <div class="composer-head">
+              <div>
+                <p class="eyebrow" id="formEyebrow">Новая запись</p>
+                <h2 id="formTitle">Приём пищи</h2>
+              </div>
+              <button class="text-button" id="cancelEditBtn" type="button" hidden>Отменить</button>
+            </div>
+            <p class="composer-hint" id="formHint">Фото и подпись можно не добавлять — достаточно выбрать приём пищи.</p>
+
+            <form id="mealForm" novalidate>
+              <div class="field">
+                <div class="label" id="slotLabel">Приём пищи</div>
+                <div class="slot-options" role="radiogroup" aria-labelledby="slotLabel">
+                  <label class="slot-option">
+                    <input type="radio" name="slot" value="breakfast">
+                    <span class="slot-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"/>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>
+                      </svg>
+                      Завтрак
+                    </span>
+                  </label>
+                  <label class="slot-option">
+                    <input type="radio" name="slot" value="lunch">
+                    <span class="slot-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 11h16a8 8 0 0 1-16 0Z"/>
+                        <path d="M8 7.5c0-1.5 1.5-1.5 1.5-3M12 7.5c0-1.5 1.5-1.5 1.5-3M16 7.5c0-1.5 1.5-1.5 1.5-3"/>
+                      </svg>
+                      Обед
+                    </span>
+                  </label>
+                  <label class="slot-option">
+                    <input type="radio" name="slot" value="dinner">
+                    <span class="slot-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7Z"/>
+                      </svg>
+                      Ужин
+                    </span>
+                  </label>
+                  <label class="slot-option">
+                    <input type="radio" name="slot" value="other">
+                    <span class="slot-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path d="M12 8v8M8 12h8"/>
+                      </svg>
+                      Другое
+                    </span>
+                  </label>
+                </div>
+                <div class="custom-field" id="customField" hidden>
+                  <label class="label label--sub" for="customType">Своё название</label>
+                  <input class="input" type="text" id="customType" maxlength="40" autocomplete="off" placeholder="Например, поздний перекус">
+                </div>
+                <p class="field-error" id="slotError" role="alert" hidden></p>
+              </div>
+
+              <div class="field">
+                <label class="label" for="formDate">День</label>
+                <input class="input" type="date" id="formDate" aria-describedby="formDateError">
+                <p class="field-error" id="formDateError" role="alert" hidden></p>
+              </div>
+
+              <div class="field">
+                <label class="label" for="caption">Подпись <span class="optional">необязательно</span></label>
+                <textarea class="input" id="caption" rows="2" maxlength="280" placeholder="Например, овсянка с черникой и орехами"></textarea>
+              </div>
+
+              <div class="field">
+                <span class="label">Фото <span class="optional">до 5 · необязательно</span></span>
+                <div class="photo-field" id="photoField">
+                  <div class="photo-grid is-empty" id="photoGrid"></div>
+                  <input type="file" id="photoInput" accept="image/*" multiple hidden>
+                </div>
+                <p class="field-error" id="photoError" role="alert" hidden></p>
+              </div>
+
+              <p class="form-error" id="formError" role="alert" hidden></p>
+              <button class="primary-button" id="saveBtn" type="submit" disabled>Сохранить приём пищи</button>
+            </form>
+
+            <p class="local-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="11" width="14" height="10" rx="2"/>
+                <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+              </svg>
+              <span>Записи и фото сохраняются в папке проекта и никуда не отправляются.</span>
+            </p>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <button class="mobile-add" id="mobileAddBtn" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M12 5v14M5 12h14"/>
+    </svg>
+    Добавить приём пищи
+  </button>
+
+  <dialog class="dialog" id="dataDialog" aria-labelledby="dataTitle">
+    <div class="dialog-card">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow">Данные</p>
+          <h2 id="dataTitle">Резервная копия</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog="dataDialog" aria-label="Закрыть окно">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18"/>
+          </svg>
+        </button>
+      </div>
+      <p class="dialog-text">Записи лежат в базе <code>data/food.db</code>, фотографии — в папке <code>data/photos</code>. Это обычные файлы в папке проекта. Резервная копия пригодится для страховки и переноса на другой компьютер.</p>
+
+      <div class="data-actions">
+        <button class="data-action" id="exportBtn" type="button">
+          <span class="data-action-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v11m0 0-4-4m4 4 4-4M4 17v3h16v-3"/>
+            </svg>
+          </span>
+          <span class="data-action-text">
+            <strong>Сохранить копию</strong>
+            <small>Один файл со всеми записями и фотографиями</small>
+          </span>
+        </button>
+        <button class="data-action" id="importBtn" type="button">
+          <span class="data-action-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17V6m0 0-4 4m4-4 4 4M4 17v3h16v-3"/>
+            </svg>
+          </span>
+          <span class="data-action-text">
+            <strong>Загрузить копию</strong>
+            <small>Добавит записи из файла к текущим</small>
+          </span>
+        </button>
+      </div>
+
+      <p class="data-meta" id="dataMeta"></p>
+      <p class="data-status" id="dataStatus" role="status" aria-live="polite"></p>
+
+      <div class="data-danger">
+        <div>
+          <strong>Очистить журнал</strong>
+          <small>Удалит все записи и фото из папки data</small>
+        </div>
+        <button class="danger-link" id="clearAllBtn" type="button">Очистить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="dialog dialog--small" id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="dialog-card">
+      <h2 id="confirmTitle">Удалить запись?</h2>
+      <p id="confirmText"></p>
+      <div class="dialog-actions">
+        <button class="secondary-button" id="confirmCancelBtn" type="button">Отмена</button>
+        <button class="danger-button" id="confirmActionBtn" type="button">Удалить</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="photo-dialog" id="photoDialog" aria-label="Фотографии приёма пищи">
+    <div class="photo-viewer">
+      <button class="viewer-close" id="photoCloseBtn" type="button" aria-label="Закрыть фото">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18"/>
+        </svg>
+      </button>
+      <button class="viewer-nav viewer-prev" id="photoPrevBtn" type="button" aria-label="Предыдущее фото" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6"/>
+        </svg>
+      </button>
+      <button class="viewer-nav viewer-next" id="photoNextBtn" type="button" aria-label="Следующее фото" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"/>
+        </svg>
+      </button>
+      <img id="lightboxImg" alt="">
+      <div class="viewer-bar">
+        <div class="viewer-bar-head">
+          <span class="viewer-slot" id="lightboxMeta"></span>
+          <span class="viewer-counter" id="lightboxCounter" hidden></span>
+        </div>
+        <p class="viewer-caption" id="lightboxCaption"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <input type="file" id="importInput" accept=".json,application/json" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <div class="noscript">Для работы дневника нужен JavaScript. Включите его в браузере и обновите страницу.</div>
+  </noscript>
+
+  <script>
+    (() => {
+      'use strict';
+
+      if (window.location.protocol === 'file:') {
+        showFileProtocolNotice();
+        return;
+      }
+
+      const APP_ID = 'chto-ya-el';
+      const MAX_PHOTO_SIDE = 1600;
+      const MAX_PHOTO_FILE_BYTES = 30 * 1024 * 1024;
+      const MAX_PHOTOS = 5;
+
+      const SLOTS = {
+        breakfast: { label: 'Завтрак', badgeClass: 'slot-breakfast' },
+        lunch: { label: 'Обед', badgeClass: 'slot-lunch' },
+        dinner: { label: 'Ужин', badgeClass: 'slot-dinner' },
+        other: { label: 'Другое', badgeClass: 'slot-other' }
+      };
+      const SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, other: 3 };
+
+      const MONTHS_GEN = [
+        'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
+        'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
+      ];
+      const WEEKDAYS_FULL = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+      const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+      const CARD_ICONS = {
+        edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
+        trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m7 7 1 13h8l1-13"/><path d="M10 11v5M14 11v5"/></svg>'
+      };
+
+      const EMPTY_ART = `
+        <svg class="empty-art" viewBox="0 0 260 180" fill="none" aria-hidden="true">
+          <ellipse cx="130" cy="153" rx="84" ry="11" fill="#e8dfd1"/>
+          <circle cx="58" cy="75" r="27" fill="#f7eee2" opacity=".75"/>
+          <path d="M43 32c13 1 21 10 22 23-13 2-22-7-22-23Z" fill="#b7c6b4"/>
+          <path d="M219 43c-12 1-20 10-21 22 12 2 21-6 21-22Z" fill="#e2b08f" opacity=".85"/>
+          <path d="M53 93h154c0 36-34 62-77 62S53 129 53 93Z" fill="#fffdf8" stroke="#d8cbb9" stroke-width="1.5"/>
+          <path d="M53 93h154" stroke="#d8cbb9" stroke-width="1.5"/>
+          <path d="M95 80c0-10 9-10 9-21M121 80c0-10 9-10 9-21M147 80c0-10 9-10 9-21" stroke="#c97a5a" stroke-width="2.2" stroke-linecap="round" opacity=".65"/>
+          <path d="M101 118c9 9 19 13 29 13s20-4 29-13" stroke="#c97a5a" stroke-width="2" stroke-linecap="round" opacity=".35"/>
+          <circle cx="186" cy="50" r="3" fill="#d9a56e" opacity=".85"/>
+          <circle cx="78" cy="61" r="2" fill="#9cb09a" opacity=".9"/>
+        </svg>`;
+
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+      const els = {
+        storageBanner: $('#storageBanner'),
+        openDataBtn: $('#openDataBtn'),
+        dateInput: $('#dateInput'),
+        prevDayBtn: $('#prevDayBtn'),
+        nextDayBtn: $('#nextDayBtn'),
+        todayBtn: $('#todayBtn'),
+        dayEyebrow: $('#dayEyebrow'),
+        dayTitle: $('#dayTitle'),
+        weekStrip: $('#weekStrip'),
+        daySummary: $('#daySummary'),
+        entries: $('#entries'),
+        dayPanel: $('#dayPanel'),
+        composer: $('#composer'),
+        mobileAddBtn: $('#mobileAddBtn'),
+        mealForm: $('#mealForm'),
+        formEyebrow: $('#formEyebrow'),
+        formHint: $('#formHint'),
+        cancelEditBtn: $('#cancelEditBtn'),
+        slotInputs: $$('input[name="slot"]', $('#mealForm')),
+        customField: $('#customField'),
+        customType: $('#customType'),
+        slotError: $('#slotError'),
+        formDate: $('#formDate'),
+        formDateError: $('#formDateError'),
+        caption: $('#caption'),
+        photoField: $('#photoField'),
+        photoGrid: $('#photoGrid'),
+        photoInput: $('#photoInput'),
+        photoError: $('#photoError'),
+        formError: $('#formError'),
+        saveBtn: $('#saveBtn'),
+        dataDialog: $('#dataDialog'),
+        dataMeta: $('#dataMeta'),
+        dataStatus: $('#dataStatus'),
+        exportBtn: $('#exportBtn'),
+        importBtn: $('#importBtn'),
+        importInput: $('#importInput'),
+        clearAllBtn: $('#clearAllBtn'),
+        confirmDialog: $('#confirmDialog'),
+        confirmTitle: $('#confirmTitle'),
+        confirmText: $('#confirmText'),
+        confirmActionBtn: $('#confirmActionBtn'),
+        confirmCancelBtn: $('#confirmCancelBtn'),
+        photoDialog: $('#photoDialog'),
+        photoCloseBtn: $('#photoCloseBtn'),
+        photoPrevBtn: $('#photoPrevBtn'),
+        photoNextBtn: $('#photoNextBtn'),
+        lightboxImg: $('#lightboxImg'),
+        lightboxMeta: $('#lightboxMeta'),
+        lightboxCounter: $('#lightboxCounter'),
+        lightboxCaption: $('#lightboxCaption'),
+        toast: $('#toast')
+      };
+
+      const state = {
+        viewDate: todayStr(),
+        entries: [],
+        loaded: false,
+        storageReady: false,
+        editingId: null,
+        draftId: null,
+        photos: [],
+        gallery: null,
+        processingPhoto: false,
+        saving: false,
+        dataBusy: false,
+        pendingConfirm: null,
+        info: null
+      };
+
+      let photoJob = 0;
+      let toastTimer = null;
+
+      /* ---------- Даты и текст ---------- */
+
+      function pad2(value) {
+        return String(value).padStart(2, '0');
+      }
+
+      function toDateStr(date) {
+        return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+      }
+
+      function parseDate(value) {
+        const [year, month, day] = value.split('-').map(Number);
+        return new Date(year, month - 1, day);
+      }
+
+      function validDateStr(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const date = parseDate(value);
+        return toDateStr(date) === value;
+      }
+
+      function todayStr() {
+        return toDateStr(new Date());
+      }
+
+      function shiftDate(value, days) {
+        const date = parseDate(value);
+        date.setDate(date.getDate() + days);
+        return toDateStr(date);
+      }
+
+      function dayTitle(value) {
+        const date = parseDate(value);
+        const base = `${date.getDate()} ${MONTHS_GEN[date.getMonth()]}`;
+        return date.getFullYear() === new Date().getFullYear() ? base : `${base} ${date.getFullYear()}`;
+      }
+
+      function dayEyebrow(value) {
+        const today = todayStr();
+        if (value === today) return 'Сегодня';
+        if (value === shiftDate(today, -1)) return 'Вчера';
+        return WEEKDAYS_FULL[parseDate(value).getDay()];
+      }
+
+      function formatDateTime(iso) {
+        const date = new Date(iso);
+        if (Number.isNaN(date.getTime())) return '';
+        return new Intl.DateTimeFormat('ru-RU', {
+          day: 'numeric',
+          month: 'long',
+          hour: '2-digit',
+          minute: '2-digit'
+        }).format(date);
+      }
+
+      function plural(count, forms) {
+        const mod10 = count % 10;
+        const mod100 = count % 100;
+        if (mod10 === 1 && mod100 !== 11) return forms[0];
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return forms[1];
+        return forms[2];
+      }
+
+      function mealCountText(count) {
+        return `${count} ${plural(count, ['приём пищи', 'приёма пищи', 'приёмов пищи'])}`;
+      }
+
+      function entriesCountText(count) {
+        return `${count} ${plural(count, ['запись', 'записи', 'записей'])}`;
+      }
+
+      function formatBytes(bytes) {
+        const value = Number(bytes) || 0;
+        if (value < 1024) return `${value} Б`;
+        if (value < 1024 * 1024) return `${(value / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} КБ`;
+        if (value < 1024 * 1024 * 1024) return `${(value / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} МБ`;
+        return `${(value / 1024 / 1024 / 1024).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} ГБ`;
+      }
+
+      function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (character) => {
+          const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+          return map[character];
+        });
+      }
+
+      function slotLabel(entry) {
+        if (entry.slot === 'other') return String(entry.customType || '').trim() || 'Другое';
+        return SLOTS[entry.slot] ? SLOTS[entry.slot].label : 'Приём пищи';
+      }
+
+      function newId() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return `meal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+
+      function prefersReducedMotion() {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      }
+
+      /* ---------- Локальный сервер ---------- */
+
+      async function apiRequest(path, options = {}) {
+        const response = await fetch(path, {
+          ...options,
+          headers: {
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            'X-Diary-Request': '1',
+            ...(options.headers || {})
+          }
+        });
+        let data = null;
+        const text = await response.text();
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch (error) {
+            throw new Error('Сервер вернул неожиданный ответ.');
+          }
+        }
+        if (!response.ok) {
+          throw new Error((data && data.error) || `Ошибка локального сервера (${response.status}).`);
+        }
+        return data;
+      }
+
+      function fetchEntries() {
+        return apiRequest('/api/meals');
+      }
+
+      function fetchInfo() {
+        return apiRequest('/api/info');
+      }
+
+      function saveMealApi(id, payload) {
+        return apiRequest(`/api/meals/${encodeURIComponent(id)}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+      }
+
+      function deleteMealApi(id) {
+        return apiRequest(`/api/meals/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      }
+
+      function clearMealsApi() {
+        return apiRequest('/api/meals', { method: 'DELETE' });
+      }
+
+      /* ---------- Вспомогательные UI-функции ---------- */
+
+      function showToast(message) {
+        clearTimeout(toastTimer);
+        els.toast.textContent = message;
+        els.toast.classList.add('is-visible');
+        toastTimer = window.setTimeout(() => {
+          els.toast.classList.remove('is-visible');
+        }, 3200);
+      }
+
+      function showError(node, message) {
+        node.textContent = message;
+        node.hidden = false;
+      }
+
+      function hideError(node) {
+        node.textContent = '';
+        node.hidden = true;
+      }
+
+      function friendlyErrorMessage(error, fallback) {
+        const message = error instanceof Error ? error.message.trim() : '';
+        if (!message || /failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+          return fallback;
+        }
+        return message;
+      }
+
+      function clearFormErrors() {
+        hideError(els.slotError);
+        hideError(els.formDateError);
+        hideError(els.photoError);
+        hideError(els.formError);
+        els.customType.removeAttribute('aria-invalid');
+        els.formDate.removeAttribute('aria-invalid');
+      }
+
+      function setDataStatus(message, tone = '') {
+        els.dataStatus.textContent = message || '';
+        if (tone) els.dataStatus.dataset.tone = tone;
+        else delete els.dataStatus.dataset.tone;
+      }
+
+      function refreshDataMeta() {
+        const info = state.info;
+        if (!info) {
+          els.dataMeta.textContent = 'Загружаем сведения о журнале…';
+          refreshDataButtons();
+          return;
+        }
+        const journal = info.count
+          ? `В журнале: ${entriesCountText(info.count)}`
+          : 'В журнале пока нет записей';
+        const photos = info.photos ? ` · фото: ${info.photos}` : '';
+        const used = formatBytes((Number(info.dbBytes) || 0) + (Number(info.photoBytes) || 0));
+        const backup = info.lastBackupAt
+          ? `Последняя копия: ${formatDateTime(info.lastBackupAt)}.`
+          : 'Резервная копия ещё не сохранялась.';
+        const folder = info.dataDir ? `(папка данных: ${info.dataDir}/)` : '';
+        els.dataMeta.textContent = `${journal}${photos} · занято ${used}. ${backup} ${folder}`.trim();
+        refreshDataButtons();
+      }
+
+      async function loadInfo() {
+        try {
+          state.info = await fetchInfo();
+        } catch (error) {
+          console.error('Не удалось получить сведения о журнале', error);
+        }
+        refreshDataMeta();
+      }
+
+      function refreshDataButtons() {
+        const disabled = state.dataBusy || !state.storageReady;
+        els.exportBtn.disabled = disabled || !state.entries.length;
+        els.importBtn.disabled = disabled;
+        els.clearAllBtn.disabled = disabled || !state.entries.length;
+      }
+
+      function refreshControls() {
+        const ready = state.storageReady && state.loaded;
+        const busy = state.processingPhoto;
+        els.saveBtn.disabled = !ready || state.saving || busy;
+        els.saveBtn.textContent = state.saving
+          ? 'Сохраняем…'
+          : (state.editingId ? 'Сохранить изменения' : 'Сохранить приём пищи');
+        els.cancelEditBtn.disabled = state.saving;
+        els.openDataBtn.disabled = !ready;
+        els.mobileAddBtn.disabled = !ready;
+        renderPhotoGrid();
+      }
+
+      function updateFormMode() {
+        const editing = Boolean(state.editingId);
+        els.formEyebrow.textContent = editing ? 'Редактирование' : 'Новая запись';
+        els.formHint.textContent = editing
+          ? 'Поправьте подпись, фотографии или день и сохраните изменения.'
+          : 'Фото (до 5 штук) и подпись можно не добавлять — достаточно выбрать приём пищи.';
+        els.cancelEditBtn.hidden = !editing;
+        refreshControls();
+      }
+
+      function renderPhotoGrid() {
+        const photos = state.photos;
+        const busy = state.processingPhoto;
+        const locked = busy || state.saving || !state.storageReady || !state.loaded;
+        const canAdd = photos.length < MAX_PHOTOS;
+        const isEmpty = photos.length === 0;
+        let markup = '';
+
+        photos.forEach((photo, index) => {
+          markup += `
+            <div class="photo-tile">
+              <img src="${escapeHtml(photo.url)}" alt="Фото ${index + 1}">
+              <button class="photo-remove" type="button" data-remove-photo="${index}" aria-label="Убрать фото ${index + 1}" title="Убрать фото" ${locked ? 'disabled' : ''}>×</button>
+            </div>`;
+        });
+
+        if (canAdd) {
+          const title = busy ? 'Обрабатываем фото…' : (isEmpty ? 'Добавить фотографии' : 'Добавить ещё');
+          const hint = busy ? 'Секунду…' : (isEmpty ? 'Можно выбрать несколько · до 5' : `${photos.length} из ${MAX_PHOTOS}`);
+          markup += `
+            <button class="photo-add" id="addPhotoBtn" type="button" ${locked ? 'disabled' : ''}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14"/>
+              </svg>
+              <strong>${title}</strong>
+              <small>${hint}</small>
+            </button>`;
+        }
+
+        els.photoGrid.innerHTML = markup;
+        els.photoGrid.classList.toggle('is-empty', isEmpty);
+      }
+
+      function setPhotoBusy(busy) {
+        els.photoField.classList.toggle('is-busy', busy);
+        refreshControls();
+      }
+
+      function revokeFormPhotoUrl(photo) {
+        if (photo && photo.isNew && photo.url) {
+          URL.revokeObjectURL(photo.url);
+        }
+      }
+
+      function clearFormPhotos() {
+        state.photos.forEach(revokeFormPhotoUrl);
+        state.photos = [];
+        els.photoInput.value = '';
+        renderPhotoGrid();
+      }
+
+      function removeFormPhoto(index) {
+        if (state.processingPhoto || state.saving) return;
+        const [photo] = state.photos.splice(index, 1);
+        if (!photo) return;
+        revokeFormPhotoUrl(photo);
+        hideError(els.photoError);
+        renderPhotoGrid();
+      }
+
+      function cancelPhotoJob() {
+        photoJob += 1;
+        state.processingPhoto = false;
+        setPhotoBusy(false);
+      }
+
+      /* ---------- Рендер дня ---------- */
+
+      function render() {
+        const today = todayStr();
+        els.dateInput.max = today;
+        els.formDate.max = today;
+        els.dateInput.value = state.viewDate;
+        els.dayEyebrow.textContent = dayEyebrow(state.viewDate);
+        els.dayTitle.textContent = dayTitle(state.viewDate);
+        els.nextDayBtn.disabled = state.viewDate >= today;
+        els.todayBtn.disabled = state.viewDate >= today;
+        renderWeek(today);
+        renderDayContent(today);
+        if (els.dataDialog.open) refreshDataMeta();
+      }
+
+      function renderWeek(today) {
+        const selected = parseDate(state.viewDate);
+        const offset = (selected.getDay() + 6) % 7;
+        const monday = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() - offset);
+        const counts = new Map();
+        state.entries.forEach((entry) => {
+          counts.set(entry.date, (counts.get(entry.date) || 0) + 1);
+        });
+
+        let markup = '';
+        for (let index = 0; index < 7; index += 1) {
+          const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
+          const value = toDateStr(date);
+          const hasEntries = counts.has(value);
+          const isFuture = value > today;
+          const classes = ['week-day'];
+          if (value === state.viewDate) classes.push('is-selected');
+          if (value === today) classes.push('is-today');
+          if (hasEntries) classes.push('has-entries');
+          const label = [
+            WEEKDAYS_FULL[date.getDay()],
+            `${date.getDate()} ${MONTHS_GEN[date.getMonth()]}`,
+            hasEntries ? 'есть записи' : '',
+            value === today ? 'сегодня' : ''
+          ].filter(Boolean).join(', ');
+          markup += `
+            <button class="${classes.join(' ')}" type="button" data-date="${value}" ${isFuture ? 'disabled' : ''} aria-label="${escapeHtml(label)}" ${value === state.viewDate ? 'aria-current="date"' : ''}>
+              <span class="week-day-name">${WEEKDAYS_SHORT[date.getDay()]}</span>
+              <span class="week-day-num">${date.getDate()}</span>
+              <span class="week-day-dot" aria-hidden="true"></span>
+            </button>`;
+        }
+        els.weekStrip.innerHTML = markup;
+      }
+
+      function compareEntries(a, b) {
+        const orderA = SLOT_ORDER[a.slot] ?? 9;
+        const orderB = SLOT_ORDER[b.slot] ?? 9;
+        if (orderA !== orderB) return orderA - orderB;
+        return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+      }
+
+      function renderDayContent(today) {
+        if (!state.loaded) {
+          els.daySummary.hidden = true;
+          els.entries.innerHTML = '<div class="placeholder-card">Загружаем записи…</div>';
+          return;
+        }
+
+        if (!state.storageReady) {
+          els.daySummary.hidden = true;
+          els.entries.innerHTML = '<div class="placeholder-card">Локальный сервер недоступен. Без него записи не получится сохранить.</div>';
+          return;
+        }
+
+        const list = state.entries
+          .filter((entry) => entry.date === state.viewDate)
+          .sort(compareEntries);
+
+        if (!list.length) {
+          els.daySummary.hidden = true;
+          els.entries.innerHTML = renderEmptyState(state.viewDate === today);
+          return;
+        }
+
+        const photoCount = list.reduce(
+          (total, entry) => total + (Array.isArray(entry.photos) ? entry.photos.length : 0),
+          0
+        );
+        els.daySummary.hidden = false;
+        els.daySummary.textContent = mealCountText(list.length) + (photoCount ? ` · ${photoCount} фото` : '');
+        els.entries.innerHTML = list.map((entry, index) => renderMealCard(entry, index)).join('');
+      }
+
+      function renderEmptyState(isToday) {
+        const title = isToday ? 'Сегодня пока пусто' : 'В этот день пока пусто';
+        const text = isToday
+          ? 'Добавьте первый приём пищи — и здесь появится история дня. Фото и подпись можно не указывать.'
+          : 'Можно добавить запись задним числом или вернуться к другому дню.';
+        return `
+          <div class="empty-state">
+            ${EMPTY_ART}
+            <h2 class="empty-title">${title}</h2>
+            <p class="empty-text">${text}</p>
+            <button class="secondary-button" id="emptyAddBtn" type="button">Добавить приём пищи</button>
+          </div>`;
+      }
+
+      function renderMealCard(entry, index) {
+        const label = slotLabel(entry);
+        const slotClass = SLOTS[entry.slot] ? SLOTS[entry.slot].badgeClass : 'slot-other';
+        const caption = String(entry.caption || '').trim();
+        const photos = Array.isArray(entry.photos) ? entry.photos : [];
+        let mediaMarkup = '';
+
+        if (photos.length) {
+          const visiblePhotos = photos.slice(0, 4);
+          const altBase = caption ? caption.replace(/\s+/g, ' ') : label;
+          const mediaItems = visiblePhotos.map((photo, photoIndex) => {
+            const alt = photos.length > 1
+              ? `${altBase} — фото ${photoIndex + 1} из ${photos.length}`
+              : altBase;
+            const extra = photos.length > 4 && photoIndex === visiblePhotos.length - 1
+              ? `<span class="photo-more" aria-hidden="true">+${photos.length - visiblePhotos.length}</span>`
+              : '';
+            return `
+              <button class="meal-photo" type="button" data-action="photo" data-id="${escapeHtml(entry.id)}" data-index="${photoIndex}" aria-label="Открыть фото ${photoIndex + 1} из ${photos.length}" title="Открыть фото">
+                <img src="${escapeHtml(photo.url)}" alt="${escapeHtml(alt)}" decoding="async">
+                ${extra}
+              </button>`;
+          }).join('');
+          mediaMarkup = `<div class="meal-media count-${visiblePhotos.length}">${mediaItems}</div>`;
+        }
+
+        const cardClass = [
+          'meal-card',
+          mediaMarkup ? 'has-photo' : '',
+          state.editingId === entry.id ? 'is-editing' : ''
+        ].filter(Boolean).join(' ');
+        const safeLabel = escapeHtml(label);
+
+        return `
+          <article class="${cardClass}" data-id="${escapeHtml(entry.id)}" style="--i:${index}">
+            ${mediaMarkup}
+            <div class="meal-body">
+              <div class="meal-top">
+                <span class="slot-badge ${slotClass}">
+                  <span class="slot-dot" aria-hidden="true"></span>
+                  <span>${safeLabel}</span>
+                </span>
+                <div class="meal-actions">
+                  <button class="card-action" type="button" data-action="edit" data-id="${escapeHtml(entry.id)}" aria-label="Изменить запись: ${safeLabel}" title="Изменить">${CARD_ICONS.edit}</button>
+                  <button class="card-action" type="button" data-action="delete" data-id="${escapeHtml(entry.id)}" aria-label="Удалить запись: ${safeLabel}" title="Удалить">${CARD_ICONS.trash}</button>
+                </div>
+              </div>
+              ${caption ? `<p class="meal-caption">${escapeHtml(caption)}</p>` : ''}
+            </div>
+          </article>`;
+      }
+
+      /* ---------- Навигация по дням ---------- */
+
+      function setViewDate(value) {
+        if (!validDateStr(value)) return;
+        const today = todayStr();
+        if (value > today) value = today;
+        state.viewDate = value;
+        if (!state.editingId) {
+          els.formDate.value = value;
+        }
+        render();
+      }
+
+      function revealComposer() {
+        if (!state.storageReady) return;
+        els.composer.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          block: 'start'
+        });
+        window.setTimeout(() => {
+          const selected = els.slotInputs.find((input) => input.checked);
+          const target = selected || els.slotInputs[0];
+          if (target) target.focus({ preventScroll: true });
+        }, prefersReducedMotion() ? 0 : 320);
+      }
+
+      /* ---------- Фото ---------- */
+
+      async function decodeImage(file) {
+        if ('createImageBitmap' in window) {
+          try {
+            return await window.createImageBitmap(file, { imageOrientation: 'from-image' });
+          } catch (error) {
+            /* Попробуем обычный <img>: он умеет больше форматов в некоторых браузерах. */
+          }
+        }
+        const url = URL.createObjectURL(file);
+        try {
+          return await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error('Не удалось прочитать изображение'));
+            image.src = url;
+          });
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      async function preparePhoto(file) {
+        const source = await decodeImage(file);
+        const width = source.width || source.naturalWidth || 0;
+        const height = source.height || source.naturalHeight || 0;
+        if (!width || !height) throw new Error('Пустое изображение');
+
+        const scale = Math.min(1, MAX_PHOTO_SIDE / Math.max(width, height));
+        const targetWidth = Math.max(1, Math.round(width * scale));
+        const targetHeight = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas недоступен');
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, targetWidth, targetHeight);
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(source, 0, 0, targetWidth, targetHeight);
+        if (typeof source.close === 'function') source.close();
+
+        return await new Promise((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error('Не удалось сжать фото'));
+          }, 'image/jpeg', 0.82);
+        });
+      }
+
+      function looksLikeImageFile(file) {
+        return Boolean(
+          (file.type && file.type.startsWith('image/')) ||
+          /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(file.name || '')
+        );
+      }
+
+      function isHeicFile(file) {
+        return /heic|heif/i.test(file.type || '') || /\.(heic|heif)$/i.test(file.name || '');
+      }
+
+      async function handlePhotoFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const remaining = MAX_PHOTOS - state.photos.length;
+        if (remaining <= 0) {
+          showError(els.photoError, `Можно добавить не больше ${MAX_PHOTOS} фотографий.`);
+          return;
+        }
+
+        const accepted = files.slice(0, remaining);
+        const skippedByLimit = files.length - accepted.length;
+        const job = ++photoJob;
+        state.processingPhoto = true;
+        setPhotoBusy(true);
+        hideError(els.photoError);
+
+        let notImages = 0;
+        let tooLarge = 0;
+        let heicErrors = 0;
+        let readErrors = 0;
+
+        try {
+          for (const file of accepted) {
+            if (job !== photoJob) return;
+            const name = file.name || '';
+            if (!looksLikeImageFile(file)) {
+              notImages += 1;
+              continue;
+            }
+            if (file.size > MAX_PHOTO_FILE_BYTES) {
+              tooLarge += 1;
+              continue;
+            }
+            try {
+              const blob = await preparePhoto(file);
+              if (job !== photoJob) return;
+              state.photos.push({
+                id: null,
+                blob,
+                url: URL.createObjectURL(blob),
+                name: name || 'photo.jpg',
+                isNew: true
+              });
+              renderPhotoGrid();
+            } catch (error) {
+              if (job !== photoJob) return;
+              console.error('Ошибка обработки фото', error);
+              if (isHeicFile(file)) heicErrors += 1;
+              else readErrors += 1;
+            }
+          }
+
+          if (job !== photoJob) return;
+          const messages = [];
+          if (skippedByLimit) messages.push(`Можно добавить не больше ${MAX_PHOTOS} фотографий — лишние не добавлены.`);
+          if (notImages) messages.push('Некоторые файлы не являются изображениями и пропущены.');
+          if (tooLarge) messages.push('Некоторые фото больше 30 МБ и пропущены.');
+          if (heicErrors) messages.push('HEIC не открылся в браузере. Сохраните такое фото как JPG или PNG.');
+          if (readErrors) messages.push('Некоторые фото не удалось прочитать.');
+          if (messages.length) showError(els.photoError, messages.join(' '));
+        } finally {
+          if (job === photoJob) {
+            state.processingPhoto = false;
+            setPhotoBusy(false);
+          }
+        }
+      }
+
+      function renderGallery() {
+        if (!state.gallery) return;
+        const entry = state.entries.find((item) => item.id === state.gallery.entryId);
+        const photos = entry && Array.isArray(entry.photos) ? entry.photos : [];
+        if (!photos.length) {
+          els.photoDialog.close();
+          return;
+        }
+        const index = ((state.gallery.index % photos.length) + photos.length) % photos.length;
+        state.gallery.index = index;
+        const photo = photos[index];
+        const label = slotLabel(entry);
+        const caption = String(entry.caption || '').trim();
+        const altBase = caption ? caption.replace(/\s+/g, ' ') : label;
+        els.lightboxImg.src = photo.url;
+        els.lightboxImg.alt = photos.length > 1
+          ? `${altBase} — фото ${index + 1} из ${photos.length}`
+          : altBase;
+        els.lightboxMeta.textContent = label;
+        els.lightboxCaption.textContent = caption;
+        els.lightboxCaption.hidden = !caption;
+        const multiple = photos.length > 1;
+        els.lightboxCounter.hidden = !multiple;
+        els.lightboxCounter.textContent = multiple ? `${index + 1} / ${photos.length}` : '';
+        els.photoPrevBtn.hidden = !multiple;
+        els.photoNextBtn.hidden = !multiple;
+      }
+
+      function openPhoto(entryId, index = 0) {
+        const entry = state.entries.find((item) => item.id === entryId);
+        if (!entry || !Array.isArray(entry.photos) || !entry.photos.length) return;
+        const safeIndex = Number.isInteger(index) ? index : 0;
+        state.gallery = {
+          entryId,
+          index: Math.max(0, Math.min(safeIndex, entry.photos.length - 1))
+        };
+        renderGallery();
+        els.photoDialog.showModal();
+      }
+
+      function movePhoto(delta) {
+        if (!state.gallery) return;
+        const entry = state.entries.find((item) => item.id === state.gallery.entryId);
+        const count = entry && Array.isArray(entry.photos) ? entry.photos.length : 0;
+        if (count <= 1) return;
+        state.gallery.index = (state.gallery.index + delta + count) % count;
+        renderGallery();
+      }
+
+      /* ---------- Форма ---------- */
+
+      function getSelectedSlot() {
+        const selected = els.slotInputs.find((input) => input.checked);
+        return selected ? selected.value : '';
+      }
+
+      function updateCustomField() {
+        const isOther = getSelectedSlot() === 'other';
+        els.customField.hidden = !isOther;
+        if (!isOther) els.customType.value = '';
+      }
+
+      function resetForm() {
+        cancelPhotoJob();
+        state.editingId = null;
+        state.draftId = null;
+        els.mealForm.reset();
+        clearFormPhotos();
+        clearFormErrors();
+        els.formDate.value = state.viewDate;
+        els.formDate.max = todayStr();
+        updateCustomField();
+        updateFormMode();
+        setPhotoBusy(false);
+      }
+
+      function startEdit(entryId) {
+        const entry = state.entries.find((item) => item.id === entryId);
+        if (!entry || !state.storageReady) return;
+        cancelPhotoJob();
+        state.editingId = entry.id;
+        state.draftId = null;
+        els.mealForm.reset();
+        clearFormErrors();
+        const radio = els.slotInputs.find((input) => input.value === entry.slot);
+        if (radio) radio.checked = true;
+        updateCustomField();
+        if (entry.slot === 'other') els.customType.value = entry.customType || '';
+        els.formDate.value = entry.date;
+        els.formDate.max = todayStr();
+        els.caption.value = entry.caption || '';
+        state.photos.forEach(revokeFormPhotoUrl);
+        state.photos = (Array.isArray(entry.photos) ? entry.photos : []).map((photo) => ({
+          id: photo.id,
+          blob: null,
+          url: photo.url,
+          name: photo.name || 'photo.jpg',
+          isNew: false
+        }));
+        els.photoInput.value = '';
+        renderPhotoGrid();
+        updateFormMode();
+        render();
+        els.composer.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          block: 'start'
+        });
+        if (window.matchMedia('(min-width: 981px)').matches) {
+          window.setTimeout(() => {
+            els.caption.focus({ preventScroll: true });
+          }, prefersReducedMotion() ? 0 : 320);
+        }
+      }
+
+      function cancelEdit() {
+        if (!state.editingId) return;
+        resetForm();
+        render();
+      }
+
+      async function handleSubmit(event) {
+        event.preventDefault();
+        if (!state.storageReady || state.saving) return;
+        clearFormErrors();
+
+        const slot = getSelectedSlot();
+        const customType = els.customType.value.trim();
+        const date = els.formDate.value;
+        const caption = els.caption.value.trim();
+        const today = todayStr();
+        let focusTarget = null;
+
+        if (!slot) {
+          showError(els.slotError, 'Выберите, что это за приём пищи.');
+          focusTarget = focusTarget || els.slotInputs[0];
+        } else if (slot === 'other' && !customType) {
+          showError(els.slotError, 'Напишите название приёма пищи.');
+          els.customType.setAttribute('aria-invalid', 'true');
+          focusTarget = focusTarget || els.customType;
+        }
+
+        if (!validDateStr(date)) {
+          showError(els.formDateError, 'Укажите день.');
+          els.formDate.setAttribute('aria-invalid', 'true');
+          focusTarget = focusTarget || els.formDate;
+        } else if (date > today) {
+          showError(els.formDateError, 'Нельзя записать еду на будущий день.');
+          els.formDate.setAttribute('aria-invalid', 'true');
+          focusTarget = focusTarget || els.formDate;
+        }
+
+        if (state.processingPhoto) {
+          showError(els.formError, 'Фото ещё обрабатывается — подождите секунду.');
+          return;
+        }
+
+        if (focusTarget) {
+          focusTarget.focus();
+          return;
+        }
+
+        const existing = state.editingId
+          ? state.entries.find((item) => item.id === state.editingId)
+          : null;
+        const entryId = existing ? existing.id : (state.draftId || (state.draftId = newId()));
+        const payload = {
+          date,
+          slot,
+          customType: slot === 'other' ? customType : '',
+          caption
+        };
+
+        state.saving = true;
+        refreshControls();
+        try {
+          payload.photos = [];
+          for (const photo of state.photos) {
+            if (photo.isNew) {
+              if (!photo.blob) {
+                throw new Error('Не удалось подготовить фотографию к сохранению.');
+              }
+              payload.photos.push({
+                dataUrl: await blobToDataUrl(photo.blob),
+                name: photo.name || 'photo.jpg'
+              });
+            } else {
+              payload.photos.push({ id: photo.id });
+            }
+          }
+          await saveMealApi(entryId, payload);
+          state.entries = await fetchEntries();
+          const wasEditing = Boolean(existing);
+          state.viewDate = date;
+          resetForm();
+          render();
+          showToast(wasEditing ? 'Изменения сохранены' : 'Запись добавлена');
+          if (window.matchMedia('(max-width: 980px)').matches) {
+            window.setTimeout(() => {
+              els.dayPanel.scrollIntoView({
+                behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                block: 'start'
+              });
+            }, 40);
+          }
+        } catch (error) {
+          console.error('Ошибка сохранения', error);
+          showError(els.formError, friendlyErrorMessage(error, 'Не удалось сохранить запись. Попробуйте ещё раз.'));
+        } finally {
+          state.saving = false;
+          refreshControls();
+        }
+      }
+
+      async function deleteEntry(entryId) {
+        await deleteMealApi(entryId);
+        state.entries = await fetchEntries();
+        if (state.editingId === entryId) resetForm();
+        render();
+        showToast('Запись удалена');
+      }
+
+      async function clearJournal() {
+        await clearMealsApi();
+        state.entries = [];
+        await loadInfo();
+        resetForm();
+        render();
+        showToast('Журнал очищен');
+      }
+
+      /* ---------- Подтверждение ---------- */
+
+      function askDelete(entryId) {
+        const entry = state.entries.find((item) => item.id === entryId);
+        if (!entry || !state.storageReady) return;
+        state.pendingConfirm = { type: 'delete', id: entryId };
+        els.confirmTitle.textContent = 'Удалить запись?';
+        const photoCount = Array.isArray(entry.photos) ? entry.photos.length : 0;
+        els.confirmText.textContent = photoCount
+          ? (photoCount === 1
+            ? 'Запись и её фотография будут удалены. Это действие нельзя отменить.'
+            : 'Запись и её фотографии будут удалены. Это действие нельзя отменить.')
+          : 'Запись будет удалена. Это действие нельзя отменить.';
+        els.confirmActionBtn.textContent = 'Удалить';
+        els.confirmDialog.showModal();
+      }
+
+      function askClearAll() {
+        if (!state.storageReady || !state.entries.length) return;
+        state.pendingConfirm = { type: 'clear' };
+        els.confirmTitle.textContent = 'Очистить журнал?';
+        els.confirmText.textContent = 'Все записи и фотографии из папки data будут удалены. Это действие нельзя отменить. При необходимости сначала сохраните резервную копию.';
+        els.confirmActionBtn.textContent = 'Очистить всё';
+        els.confirmDialog.showModal();
+      }
+
+      async function confirmPendingAction() {
+        if (!state.pendingConfirm || !state.storageReady) return;
+        const pending = state.pendingConfirm;
+        els.confirmActionBtn.disabled = true;
+        try {
+          if (pending.type === 'delete') {
+            await deleteEntry(pending.id);
+          } else if (pending.type === 'clear') {
+            await clearJournal();
+            if (els.dataDialog.open) els.dataDialog.close();
+          }
+          els.confirmDialog.close();
+        } catch (error) {
+          console.error('Ошибка действия', error);
+          els.confirmText.textContent = 'Не удалось выполнить действие. Попробуйте ещё раз.';
+        } finally {
+          els.confirmActionBtn.disabled = false;
+        }
+      }
+
+      /* ---------- Резервные копии ---------- */
+
+      function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать фото'));
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      }
+
+      async function exportBackup() {
+        if (!state.storageReady || state.dataBusy) return;
+        if (!state.entries.length) {
+          setDataStatus('Пока нечего сохранять — журнал пуст.', 'error');
+          return;
+        }
+        state.dataBusy = true;
+        refreshDataButtons();
+        setDataStatus('Собираем копию…', '');
+        try {
+          const response = await fetch('/api/backup', {
+            headers: { 'X-Diary-Request': '1' }
+          });
+          if (!response.ok) {
+            let data = null;
+            try {
+              data = await response.json();
+            } catch (error) {
+              /* Сообщение ниже будет понятнее, чем ошибка разбора ответа. */
+            }
+            throw new Error((data && data.error) || 'Не удалось сохранить копию.');
+          }
+          const blob = await response.blob();
+          downloadBlob(blob, `chto-ya-el-${todayStr()}.json`);
+          await loadInfo();
+          setDataStatus(`Копия сохранена: ${entriesCountText(state.entries.length)}. Файл — в папке загрузок.`, 'success');
+        } catch (error) {
+          console.error('Ошибка экспорта', error);
+          setDataStatus(friendlyErrorMessage(error, 'Не удалось сохранить копию. Попробуйте ещё раз.'), 'error');
+        } finally {
+          state.dataBusy = false;
+          refreshDataButtons();
+        }
+      }
+
+      async function importBackup(file) {
+        if (!state.storageReady || state.dataBusy || !file) return;
+        state.dataBusy = true;
+        refreshDataButtons();
+        setDataStatus('Читаем файл…', '');
+        try {
+          const text = await file.text();
+          let payload;
+          try {
+            payload = JSON.parse(text);
+          } catch (error) {
+            throw new Error('Файл повреждён или не является резервной копией.');
+          }
+          if (!payload || payload.app !== APP_ID || !Array.isArray(payload.entries)) {
+            throw new Error('Это не файл резервной копии «Что я ел».');
+          }
+
+          const result = await apiRequest('/api/backup', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          const [entries, info] = await Promise.all([fetchEntries(), fetchInfo()]);
+          state.entries = entries;
+          state.info = info;
+
+          const importedCount = (Number(result.added) || 0) + (Number(result.updated) || 0);
+          if (!state.editingId && importedCount > 0) {
+            const hasCurrentView = entries.some((entry) => entry.date === state.viewDate);
+            if (!hasCurrentView) {
+              const fallbackLatest = entries.map((entry) => entry.date).sort().pop();
+              const latest = result.latestDate && entries.some((entry) => entry.date === result.latestDate)
+                ? result.latestDate
+                : fallbackLatest;
+              if (latest) {
+                state.viewDate = latest;
+                els.formDate.value = latest;
+              }
+            }
+          }
+          render();
+
+          const parts = [];
+          if (result.added) parts.push(`добавлено: ${result.added}`);
+          if (result.updated) parts.push(`обновлено: ${result.updated}`);
+          if (result.skipped) parts.push(`уже было: ${result.skipped}`);
+          if (result.future) parts.push(`пропущено будущих: ${result.future}`);
+          if (result.invalid) parts.push(`не распознано: ${result.invalid}`);
+          if (parts.length) {
+            setDataStatus(`Копия загружена (${parts.join(', ')}).`, 'success');
+          } else {
+            setDataStatus('В копии нет записей для загрузки.', 'error');
+          }
+        } catch (error) {
+          console.error('Ошибка импорта', error);
+          setDataStatus(friendlyErrorMessage(error, 'Не удалось загрузить копию. Попробуйте ещё раз.'), 'error');
+        } finally {
+          state.dataBusy = false;
+          refreshDataButtons();
+          els.importInput.value = '';
+        }
+      }
+
+      /* ---------- Обработчики ---------- */
+
+      function setupMobileAddObserver() {
+        if (!('IntersectionObserver' in window)) return;
+        const observer = new IntersectionObserver((entries) => {
+          const composerVisible = entries.some((entry) => entry.isIntersecting);
+          els.mobileAddBtn.classList.toggle('is-hidden', composerVisible);
+        }, { threshold: 0.1 });
+        observer.observe(els.composer);
+      }
+
+      function bindEvents() {
+        els.prevDayBtn.addEventListener('click', () => setViewDate(shiftDate(state.viewDate, -1)));
+        els.nextDayBtn.addEventListener('click', () => {
+          if (state.viewDate < todayStr()) setViewDate(shiftDate(state.viewDate, 1));
+        });
+        els.todayBtn.addEventListener('click', () => setViewDate(todayStr()));
+        els.dateInput.addEventListener('change', () => {
+          const value = els.dateInput.value;
+          if (!validDateStr(value)) {
+            els.dateInput.value = state.viewDate;
+            return;
+          }
+          if (value > todayStr()) {
+            els.dateInput.value = state.viewDate;
+            showToast('Будущие дни пока недоступны');
+            return;
+          }
+          setViewDate(value);
+        });
+
+        els.weekStrip.addEventListener('click', (event) => {
+          const button = event.target.closest('button[data-date]');
+          if (!button || button.disabled) return;
+          setViewDate(button.dataset.date);
+        });
+
+        els.entries.addEventListener('click', (event) => {
+          const emptyAdd = event.target.closest('#emptyAddBtn');
+          if (emptyAdd) {
+            revealComposer();
+            return;
+          }
+          const actionButton = event.target.closest('[data-action]');
+          if (!actionButton) return;
+          const entryId = actionButton.dataset.id;
+          const action = actionButton.dataset.action;
+          if (action === 'photo') openPhoto(entryId, Number(actionButton.dataset.index) || 0);
+          if (action === 'edit') startEdit(entryId);
+          if (action === 'delete') askDelete(entryId);
+        });
+
+        els.mobileAddBtn.addEventListener('click', revealComposer);
+
+        els.slotInputs.forEach((input) => {
+          input.addEventListener('change', () => {
+            hideError(els.slotError);
+            els.customType.removeAttribute('aria-invalid');
+            updateCustomField();
+          });
+        });
+        els.customType.addEventListener('input', () => {
+          hideError(els.slotError);
+          els.customType.removeAttribute('aria-invalid');
+        });
+        els.formDate.addEventListener('change', () => {
+          hideError(els.formDateError);
+          els.formDate.removeAttribute('aria-invalid');
+        });
+        els.caption.addEventListener('input', () => hideError(els.formError));
+
+        els.photoGrid.addEventListener('click', (event) => {
+          const addButton = event.target.closest('#addPhotoBtn');
+          if (addButton) {
+            els.photoInput.click();
+            return;
+          }
+          const removeButton = event.target.closest('[data-remove-photo]');
+          if (!removeButton) return;
+          const index = Number(removeButton.dataset.removePhoto);
+          if (Number.isInteger(index)) removeFormPhoto(index);
+        });
+        els.photoInput.addEventListener('change', () => {
+          const files = Array.from(els.photoInput.files || []);
+          els.photoInput.value = '';
+          if (files.length) handlePhotoFiles(files);
+        });
+
+        const hasFiles = (event) => Boolean(event.dataTransfer && Array.from(event.dataTransfer.types || []).includes('Files'));
+        ['dragenter', 'dragover'].forEach((type) => {
+          els.photoField.addEventListener(type, (event) => {
+            if (!hasFiles(event)) return;
+            event.preventDefault();
+            els.photoField.classList.add('is-dragging');
+          });
+        });
+        els.photoField.addEventListener('dragleave', (event) => {
+          if (!els.photoField.contains(event.relatedTarget)) {
+            els.photoField.classList.remove('is-dragging');
+          }
+        });
+        els.photoField.addEventListener('drop', (event) => {
+          if (!hasFiles(event)) return;
+          event.preventDefault();
+          els.photoField.classList.remove('is-dragging');
+          if (state.processingPhoto || state.saving || !state.storageReady) return;
+          const files = event.dataTransfer.files;
+          if (files && files.length) handlePhotoFiles(files);
+        });
+
+        els.mealForm.addEventListener('submit', handleSubmit);
+        els.cancelEditBtn.addEventListener('click', cancelEdit);
+
+        els.openDataBtn.addEventListener('click', () => {
+          if (!state.storageReady) return;
+          setDataStatus('', '');
+          refreshDataMeta();
+          els.dataDialog.showModal();
+          loadInfo();
+        });
+        els.exportBtn.addEventListener('click', exportBackup);
+        els.importBtn.addEventListener('click', () => {
+          if (!state.storageReady || state.dataBusy) return;
+          els.importInput.click();
+        });
+        els.importInput.addEventListener('change', () => {
+          const file = els.importInput.files && els.importInput.files[0];
+          els.importInput.value = '';
+          if (file) importBackup(file);
+        });
+        els.clearAllBtn.addEventListener('click', askClearAll);
+
+        els.confirmCancelBtn.addEventListener('click', () => els.confirmDialog.close());
+        els.confirmActionBtn.addEventListener('click', confirmPendingAction);
+        els.confirmDialog.addEventListener('close', () => { state.pendingConfirm = null; });
+
+        els.photoCloseBtn.addEventListener('click', () => els.photoDialog.close());
+        els.photoPrevBtn.addEventListener('click', () => movePhoto(-1));
+        els.photoNextBtn.addEventListener('click', () => movePhoto(1));
+        els.photoDialog.addEventListener('close', () => {
+          state.gallery = null;
+          els.lightboxImg.removeAttribute('src');
+          els.lightboxImg.alt = '';
+          els.lightboxMeta.textContent = '';
+          els.lightboxCaption.textContent = '';
+          els.lightboxCounter.textContent = '';
+          els.lightboxCounter.hidden = true;
+          els.photoPrevBtn.hidden = true;
+          els.photoNextBtn.hidden = true;
+        });
+        document.addEventListener('keydown', (event) => {
+          if (!els.photoDialog.open) return;
+          if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            movePhoto(-1);
+          } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            movePhoto(1);
+          }
+        });
+
+        document.addEventListener('click', (event) => {
+          const closer = event.target.closest('[data-close-dialog]');
+          if (!closer) return;
+          const dialog = document.getElementById(closer.dataset.closeDialog);
+          if (dialog) dialog.close();
+        });
+
+        [els.dataDialog, els.confirmDialog, els.photoDialog].forEach((dialog) => {
+          dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) dialog.close();
+          });
+        });
+      }
+
+      /* ---------- Запуск ---------- */
+
+      function showFileProtocolNotice() {
+        document.body.innerHTML = `
+          <main class="setup-screen">
+            <div class="setup-card">
+              <p class="eyebrow">Локальный дневник</p>
+              <h1>Сначала запустите сервер</h1>
+              <p>Эта версия хранит записи в файле <code>data/food.db</code>, а фотографии — в папке <code>data/photos</code>. Чтобы браузер мог с ними работать, сайт должен открываться через небольшой локальный сервер.</p>
+              <ol>
+                <li>Запустите приложение «Что я ел» или дважды кликните <code>start.command</code> в папке проекта.</li>
+                <li>Откроется браузер с дневником. Если запускаете через <code>start.command</code>, не закрывайте окно Терминала, пока пользуетесь сайтом.</li>
+              </ol>
+              <p class="setup-muted">Приложение можно перетащить в Dock и запускать оттуда.</p>
+            </div>
+          </main>`;
+      }
+
+      async function init() {
+        els.dateInput.max = todayStr();
+        els.formDate.max = todayStr();
+        els.formDate.value = state.viewDate;
+        els.dateInput.value = state.viewDate;
+        updateFormMode();
+        updateCustomField();
+        renderPhotoGrid();
+        refreshControls();
+        render();
+
+        try {
+          const [entries, info] = await Promise.all([fetchEntries(), fetchInfo()]);
+          state.entries = entries;
+          state.info = info;
+          state.storageReady = true;
+          state.loaded = true;
+          refreshControls();
+          render();
+        } catch (error) {
+          console.error('Не удалось подключиться к локальному серверу', error);
+          state.storageReady = false;
+          state.loaded = true;
+          els.storageBanner.hidden = false;
+          $$('input, textarea, button', els.mealForm).forEach((control) => {
+            control.disabled = true;
+          });
+          refreshControls();
+          render();
+        }
+      }
+
+      bindEvents();
+      setupMobileAddObserver();
+      init();
+    })();
+  </script>
+</body>
+</html>
