@@ -423,6 +423,7 @@
     .slot-badge {
       display: inline-flex;
       align-items: center;
+      min-width: 0;
       gap: 7px;
       max-width: 100%;
       padding: 5px 11px 5px 9px;
@@ -442,6 +443,7 @@
     .meal-actions {
       display: flex;
       align-items: center;
+      flex: none;
       gap: 2px;
       opacity: 0;
       transition: opacity .18s ease;
@@ -462,6 +464,8 @@
     .card-action svg { width: 17px; height: 17px; }
     .card-action:hover { background: var(--surface-soft); color: var(--ink); }
     .card-action[data-action="delete"]:hover { background: #fbebe6; color: var(--danger); }
+    .card-action:disabled { opacity: .28; cursor: default; }
+    .card-action:disabled:hover { background: transparent; color: var(--muted); }
     .meal-caption {
       margin: 11px 0 0;
       color: var(--ink);
@@ -1545,8 +1549,6 @@
         dinner: { label: 'Ужин', badgeClass: 'slot-dinner' },
         other: { label: 'Другое', badgeClass: 'slot-other' }
       };
-      const SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, other: 3 };
-
       const MONTHS_GEN = [
         'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
         'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
@@ -1555,6 +1557,8 @@
       const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
 
       const CARD_ICONS = {
+        up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>',
+        down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg>',
         edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>',
         trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m7 7 1 13h8l1-13"/><path d="M10 11v5M14 11v5"/></svg>'
       };
@@ -1642,6 +1646,7 @@
         gallery: null,
         processingPhoto: false,
         saving: false,
+        ordering: false,
         dataBusy: false,
         pendingConfirm: null,
         info: null
@@ -1773,7 +1778,9 @@
           }
         }
         if (!response.ok) {
-          throw new Error((data && data.error) || `Ошибка локального сервера (${response.status}).`);
+          const error = new Error((data && data.error) || `Ошибка локального сервера (${response.status}).`);
+          error.status = response.status;
+          throw error;
         }
         return data;
       }
@@ -1799,6 +1806,13 @@
 
       function clearMealsApi() {
         return apiRequest('/api/meals', { method: 'DELETE' });
+      }
+
+      function reorderDayApi(date, ids) {
+        return apiRequest(`/api/days/${encodeURIComponent(date)}/order`, {
+          method: 'PUT',
+          body: JSON.stringify({ ids })
+        });
       }
 
       /* ---------- Вспомогательные UI-функции ---------- */
@@ -2022,10 +2036,11 @@
       }
 
       function compareEntries(a, b) {
-        const orderA = SLOT_ORDER[a.slot] ?? 9;
-        const orderB = SLOT_ORDER[b.slot] ?? 9;
-        if (orderA !== orderB) return orderA - orderB;
-        return String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+        const positionA = typeof a.position === 'number' && Number.isFinite(a.position) ? a.position : Number.MAX_SAFE_INTEGER;
+        const positionB = typeof b.position === 'number' && Number.isFinite(b.position) ? b.position : Number.MAX_SAFE_INTEGER;
+        if (positionA !== positionB) return positionA - positionB;
+        return String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
+          String(a.id || '').localeCompare(String(b.id || ''));
       }
 
       function renderDayContent(today) {
@@ -2057,7 +2072,7 @@
         );
         els.daySummary.hidden = false;
         els.daySummary.textContent = mealCountText(list.length) + (photoCount ? ` · ${photoCount} фото` : '');
-        els.entries.innerHTML = list.map((entry, index) => renderMealCard(entry, index)).join('');
+        els.entries.innerHTML = list.map((entry, index) => renderMealCard(entry, index, list.length)).join('');
       }
 
       function renderEmptyState(isToday) {
@@ -2074,7 +2089,7 @@
           </div>`;
       }
 
-      function renderMealCard(entry, index) {
+      function renderMealCard(entry, index, total) {
         const label = slotLabel(entry);
         const slotClass = SLOTS[entry.slot] ? SLOTS[entry.slot].badgeClass : 'slot-other';
         const caption = String(entry.caption || '').trim();
@@ -2117,6 +2132,8 @@
                   <span>${safeLabel}</span>
                 </span>
                 <div class="meal-actions">
+                  <button class="card-action" type="button" data-action="move-up" data-id="${escapeHtml(entry.id)}" aria-label="Переместить выше: ${safeLabel}" title="Переместить выше" ${index === 0 ? 'disabled' : ''}>${CARD_ICONS.up}</button>
+                  <button class="card-action" type="button" data-action="move-down" data-id="${escapeHtml(entry.id)}" aria-label="Переместить ниже: ${safeLabel}" title="Переместить ниже" ${index === total - 1 ? 'disabled' : ''}>${CARD_ICONS.down}</button>
                   <button class="card-action" type="button" data-action="edit" data-id="${escapeHtml(entry.id)}" aria-label="Изменить запись: ${safeLabel}" title="Изменить">${CARD_ICONS.edit}</button>
                   <button class="card-action" type="button" data-action="delete" data-id="${escapeHtml(entry.id)}" aria-label="Удалить запись: ${safeLabel}" title="Удалить">${CARD_ICONS.trash}</button>
                 </div>
@@ -2504,6 +2521,43 @@
         showToast('Запись удалена');
       }
 
+      async function moveEntry(entryId, direction) {
+        if (!state.storageReady || state.ordering || state.saving || state.dataBusy || state.processingPhoto) return;
+        const list = state.entries
+          .filter((entry) => entry.date === state.viewDate)
+          .sort(compareEntries);
+        const index = list.findIndex((entry) => entry.id === entryId);
+        const target = index + direction;
+        if (index < 0 || target < 0 || target >= list.length) return;
+
+        const ids = list.map((entry) => entry.id);
+        [ids[index], ids[target]] = [ids[target], ids[index]];
+        state.ordering = true;
+        try {
+          await reorderDayApi(state.viewDate, ids);
+          const order = new Map(ids.map((id, position) => [id, position]));
+          state.entries = state.entries.map((entry) => (
+            order.has(entry.id) ? { ...entry, position: order.get(entry.id) } : entry
+          ));
+        } catch (error) {
+          console.error('Ошибка изменения порядка', error);
+          if (error && error.status === 409) {
+            try {
+              state.entries = await fetchEntries();
+              showToast('Список записей изменился. Попробуйте ещё раз.');
+            } catch (reloadError) {
+              console.error('Ошибка обновления записей', reloadError);
+              showToast('Не удалось изменить порядок. Попробуйте ещё раз.');
+            }
+          } else {
+            showToast('Не удалось изменить порядок. Попробуйте ещё раз.');
+          }
+        } finally {
+          state.ordering = false;
+          render();
+        }
+      }
+
       async function clearJournal() {
         await clearMealsApi();
         state.entries = [];
@@ -2727,6 +2781,8 @@
           const entryId = actionButton.dataset.id;
           const action = actionButton.dataset.action;
           if (action === 'photo') openPhoto(entryId, Number(actionButton.dataset.index) || 0);
+          if (action === 'move-up') moveEntry(entryId, -1);
+          if (action === 'move-down') moveEntry(entryId, 1);
           if (action === 'edit') startEdit(entryId);
           if (action === 'delete') askDelete(entryId);
         });

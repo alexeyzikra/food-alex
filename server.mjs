@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const ROOT_DIR = path.dirname(__filename);
 
 const APP_ID = 'chto-ya-el';
-const BACKUP_VERSION = 2;
+const BACKUP_VERSION = 3;
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.PORT || 4780);
 const DATA_DIR = path.resolve(process.env.FOOD_DATA_DIR || path.join(ROOT_DIR, 'data'));
@@ -95,6 +95,7 @@ function initDatabase() {
       slot TEXT NOT NULL,
       custom_type TEXT NOT NULL DEFAULT '',
       caption TEXT NOT NULL DEFAULT '',
+      position INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -116,6 +117,8 @@ function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_meal_photos_meal ON meal_photos(meal_id, position, id);
   `);
   migrateLegacySinglePhotos();
+  migrateMealPositions();
+  db.exec('CREATE INDEX IF NOT EXISTS idx_meals_date_position ON meals(date, position, id);');
 }
 
 function migrateLegacySinglePhotos() {
@@ -147,6 +150,32 @@ function migrateLegacySinglePhotos() {
     }
     for (const column of legacyColumns) {
       db.exec(`ALTER TABLE meals DROP COLUMN ${column};`);
+    }
+    db.exec('COMMIT;');
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch (rollbackError) {
+      /* Исходная ошибка важнее. */
+    }
+    throw error;
+  }
+}
+
+function migrateMealPositions() {
+  const columns = db.prepare('PRAGMA table_info(meals)').all().map((column) => column.name);
+  if (columns.includes('position')) return;
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    db.exec('ALTER TABLE meals ADD COLUMN position INTEGER NOT NULL DEFAULT 0;');
+    const dates = db.prepare('SELECT DISTINCT date FROM meals ORDER BY date ASC').all();
+    const selectIds = db.prepare('SELECT id FROM meals WHERE date = ? ORDER BY created_at ASC, id ASC');
+    const updatePosition = db.prepare('UPDATE meals SET position = ? WHERE id = ?');
+    for (const row of dates) {
+      selectIds.all(row.date).forEach((meal, index) => {
+        updatePosition.run(index, meal.id);
+      });
     }
     db.exec('COMMIT;');
   } catch (error) {
@@ -202,6 +231,7 @@ function rowToEntry(row, photos = []) {
     slot: row.slot,
     customType: row.custom_type || '',
     caption: row.caption || '',
+    position: Number(row.position) || 0,
     photos: photos.map(photoRowToEntry),
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -384,6 +414,41 @@ function parsePhotoListForSave(body, existingPhotos) {
   };
 }
 
+function nextEntryPosition(date) {
+  const row = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS next FROM meals WHERE date = ?').get(date);
+  return Number(row && row.next) || 0;
+}
+
+function reorderDay(date, ids) {
+  if (!isValidDateStr(date)) {
+    throw httpError(400, 'Некорректная дата.');
+  }
+  if (!Array.isArray(ids) || ids.length > 10000 || ids.some((id) => typeof id !== 'string')) {
+    throw httpError(400, 'Некорректный порядок записей.');
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw httpError(400, 'Запись указана в порядке дважды.');
+  }
+
+  const rows = db.prepare('SELECT id FROM meals WHERE date = ? ORDER BY position ASC, id ASC').all(date);
+  const existingIds = new Set(rows.map((row) => row.id));
+  if (rows.length !== ids.length || ids.some((id) => !existingIds.has(id))) {
+    throw httpError(409, 'Список записей этого дня изменился. Обновите страницу и попробуйте снова.');
+  }
+
+  runTransaction(() => {
+    const updatePosition = db.prepare('UPDATE meals SET position = ? WHERE id = ? AND date = ?');
+    ids.forEach((id, index) => {
+      const result = updatePosition.run(index, id, date);
+      if (result.changes !== 1) {
+        throw new Error('Не удалось обновить порядок записей.');
+      }
+    });
+  });
+
+  return { ok: true, date, ids };
+}
+
 async function saveMeal(id, body) {
   const fields = parseMealFields(body);
   const existingRow = db.prepare('SELECT * FROM meals WHERE id = ?').get(id);
@@ -412,11 +477,18 @@ async function saveMeal(id, body) {
   try {
     runTransaction(() => {
       if (existingRow) {
+        const currentRow = db.prepare('SELECT date, position FROM meals WHERE id = ?').get(id);
+        if (!currentRow) {
+          throw new Error('Запись уже удалена. Обновите страницу.');
+        }
+        const entryPosition = currentRow.date === fields.date && Number.isInteger(currentRow.position)
+          ? currentRow.position
+          : nextEntryPosition(fields.date);
         db.prepare(`
           UPDATE meals
-          SET date = ?, slot = ?, custom_type = ?, caption = ?, updated_at = ?
+          SET date = ?, slot = ?, custom_type = ?, caption = ?, position = ?, updated_at = ?
           WHERE id = ?
-        `).run(fields.date, fields.slot, fields.customType, fields.caption, now, id);
+        `).run(fields.date, fields.slot, fields.customType, fields.caption, entryPosition, now, id);
         for (const photo of removedPhotos) {
           db.prepare('DELETE FROM meal_photos WHERE id = ? AND meal_id = ?').run(photo.id, id);
         }
@@ -433,10 +505,11 @@ async function saveMeal(id, body) {
           }
         }
       } else {
+        const entryPosition = nextEntryPosition(fields.date);
         db.prepare(`
-          INSERT INTO meals (id, date, slot, custom_type, caption, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).run(id, fields.date, fields.slot, fields.customType, fields.caption, now, now);
+          INSERT INTO meals (id, date, slot, custom_type, caption, position, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(id, fields.date, fields.slot, fields.customType, fields.caption, entryPosition, now, now);
         const insertPhoto = db.prepare(`
           INSERT INTO meal_photos (meal_id, file, mime, name, position, created_at)
           VALUES (?, ?, ?, ?, ?, ?)
@@ -523,7 +596,7 @@ async function getInfo() {
 /* ---------- Резервные копии ---------- */
 
 async function buildBackup() {
-  const rows = db.prepare('SELECT * FROM meals ORDER BY date ASC, created_at ASC').all();
+  const rows = db.prepare('SELECT * FROM meals ORDER BY date ASC, position ASC, id ASC').all();
   const entries = [];
   for (const row of rows) {
     const photos = [];
@@ -546,6 +619,7 @@ async function buildBackup() {
       slot: row.slot,
       customType: row.custom_type || '',
       caption: row.caption || '',
+      position: Number(row.position) || 0,
       photos,
       createdAt: row.created_at,
       updatedAt: row.updated_at
@@ -559,6 +633,22 @@ async function buildBackup() {
     exportedAt,
     entries
   };
+}
+
+function compareBackupEntries(a, b) {
+  const dateA = a && typeof a === 'object' && typeof a.date === 'string' ? a.date : '';
+  const dateB = b && typeof b === 'object' && typeof b.date === 'string' ? b.date : '';
+  if (dateA !== dateB) return dateA < dateB ? -1 : 1;
+
+  const positionA = a && typeof a === 'object' ? Number(a.position) : NaN;
+  const positionB = b && typeof b === 'object' ? Number(b.position) : NaN;
+  if (Number.isFinite(positionA) && Number.isFinite(positionB) && positionA !== positionB) {
+    return positionA - positionB;
+  }
+
+  const createdA = a && typeof a === 'object' && typeof a.createdAt === 'string' ? a.createdAt : '';
+  const createdB = b && typeof b === 'object' && typeof b.createdAt === 'string' ? b.createdAt : '';
+  return createdA < createdB ? -1 : createdA > createdB ? 1 : 0;
 }
 
 async function importBackup(payload) {
@@ -577,7 +667,9 @@ async function importBackup(payload) {
   let future = 0;
   const dates = [];
 
-  for (const raw of payload.entries) {
+  const entriesToImport = [...payload.entries].sort(compareBackupEntries);
+
+  for (const raw of entriesToImport) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       invalid += 1;
       continue;
@@ -646,19 +738,27 @@ async function importBackup(payload) {
       }
       runTransaction(() => {
         if (existing) {
+          const currentRow = db.prepare('SELECT date, position FROM meals WHERE id = ?').get(raw.id);
+          if (!currentRow) {
+            throw new Error('Запись уже удалена. Обновите страницу.');
+          }
+          const entryPosition = currentRow.date === fields.date && Number.isInteger(currentRow.position)
+            ? currentRow.position
+            : nextEntryPosition(fields.date);
           db.prepare(`
             UPDATE meals
             SET date = ?, slot = ?, custom_type = ?, caption = ?,
-                created_at = ?, updated_at = ?
+                position = ?, created_at = ?, updated_at = ?
             WHERE id = ?
-          `).run(fields.date, fields.slot, fields.customType, fields.caption, createdAt, updatedAt, raw.id);
+          `).run(fields.date, fields.slot, fields.customType, fields.caption, entryPosition, createdAt, updatedAt, raw.id);
           db.prepare('DELETE FROM meal_photos WHERE meal_id = ?').run(raw.id);
         } else {
+          const entryPosition = nextEntryPosition(fields.date);
           db.prepare(`
             INSERT INTO meals
-              (id, date, slot, custom_type, caption, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-          `).run(raw.id, fields.date, fields.slot, fields.customType, fields.caption, createdAt, updatedAt);
+              (id, date, slot, custom_type, caption, position, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(raw.id, fields.date, fields.slot, fields.customType, fields.caption, entryPosition, createdAt, updatedAt);
         }
         const insertPhoto = db.prepare(`
           INSERT INTO meal_photos (meal_id, file, mime, name, position, created_at)
@@ -774,10 +874,18 @@ async function handleApi(req, res, segments) {
     return;
   }
 
+  if (resource === 'days') {
+    if (segments.length !== 4 || segments[3] !== 'order') throw httpError(404, 'Страница не найдена.');
+    if (req.method !== 'PUT') throw httpError(405, 'Метод не поддерживается.');
+    const body = await readJson(req, 1024 * 1024);
+    sendJson(res, 200, reorderDay(segments[2], body.ids));
+    return;
+  }
+
   if (resource === 'meals') {
     if (segments.length === 2) {
       if (req.method === 'GET') {
-        const rows = db.prepare('SELECT * FROM meals ORDER BY date DESC, created_at DESC').all();
+        const rows = db.prepare('SELECT * FROM meals ORDER BY date DESC, position ASC, id ASC').all();
         sendJson(res, 200, rowsToEntries(rows));
         return;
       }
