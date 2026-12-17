@@ -607,6 +607,13 @@
       letter-spacing: .03em;
       text-transform: none;
     }
+    .required {
+      color: var(--accent);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: .03em;
+      text-transform: none;
+    }
     .slot-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .slot-option { position: relative; display: block; }
     .slot-option input {
@@ -1333,7 +1340,7 @@
               </div>
               <button class="text-button" id="cancelEditBtn" type="button" hidden>Отменить</button>
             </div>
-            <p class="composer-hint" id="formHint">Фото и подпись можно не добавлять — достаточно выбрать приём пищи.</p>
+            <p class="composer-hint" id="formHint">Подпись обязательна — без неё запись не сохранится. Фото можно не добавлять.</p>
 
             <form id="mealForm" novalidate>
               <div class="field">
@@ -1393,8 +1400,9 @@
               </div>
 
               <div class="field">
-                <label class="label" for="caption">Подпись <span class="optional">необязательно</span></label>
-                <textarea class="input" id="caption" rows="2" maxlength="280" placeholder="Например, овсянка с черникой и орехами"></textarea>
+                <label class="label" for="caption">Подпись <span class="required">обязательно</span></label>
+                <textarea class="input" id="caption" rows="2" maxlength="280" placeholder="Например, овсянка с черникой и орехами" required aria-required="true" aria-describedby="captionError"></textarea>
+                <p class="field-error" id="captionError" role="alert" hidden></p>
               </div>
 
               <div class="field">
@@ -1606,6 +1614,7 @@
         formDate: $('#formDate'),
         formDateError: $('#formDateError'),
         caption: $('#caption'),
+        captionError: $('#captionError'),
         photoField: $('#photoField'),
         photoGrid: $('#photoGrid'),
         photoInput: $('#photoInput'),
@@ -1847,10 +1856,12 @@
       function clearFormErrors() {
         hideError(els.slotError);
         hideError(els.formDateError);
+        hideError(els.captionError);
         hideError(els.photoError);
         hideError(els.formError);
         els.customType.removeAttribute('aria-invalid');
         els.formDate.removeAttribute('aria-invalid');
+        els.caption.removeAttribute('aria-invalid');
       }
 
       function setDataStatus(message, tone = '') {
@@ -1912,8 +1923,8 @@
         const editing = Boolean(state.editingId);
         els.formEyebrow.textContent = editing ? 'Редактирование' : 'Новая запись';
         els.formHint.textContent = editing
-          ? 'Поправьте подпись, фотографии или день и сохраните изменения.'
-          : 'Фото (до 5 штук) и подпись можно не добавлять — достаточно выбрать приём пищи.';
+          ? 'Подпись обязательна. Поправьте подпись, фотографии или день и сохраните изменения.'
+          : 'Подпись обязательна — без неё запись не сохранится. Фото (до 5 штук) можно не добавлять.';
         els.cancelEditBtn.hidden = !editing;
         refreshControls();
       }
@@ -2078,7 +2089,7 @@
       function renderEmptyState(isToday) {
         const title = isToday ? 'Сегодня пока пусто' : 'В этот день пока пусто';
         const text = isToday
-          ? 'Добавьте первый приём пищи — и здесь появится история дня. Фото и подпись можно не указывать.'
+          ? 'Добавьте первый приём пищи — и здесь появится история дня. Подпись обязательна, фотографии можно не добавлять.'
           : 'Можно добавить запись задним числом или вернуться к другому дню.';
         return `
           <div class="empty-state">
@@ -2451,6 +2462,12 @@
           focusTarget = focusTarget || els.formDate;
         }
 
+        if (!caption) {
+          showError(els.captionError, 'Добавьте подпись — без неё запись сохранить нельзя.');
+          els.caption.setAttribute('aria-invalid', 'true');
+          focusTarget = focusTarget || els.caption;
+        }
+
         if (state.processingPhoto) {
           showError(els.formError, 'Фото ещё обрабатывается — подождите секунду.');
           return;
@@ -2804,7 +2821,11 @@
           hideError(els.formDateError);
           els.formDate.removeAttribute('aria-invalid');
         });
-        els.caption.addEventListener('input', () => hideError(els.formError));
+        els.caption.addEventListener('input', () => {
+          hideError(els.captionError);
+          hideError(els.formError);
+          els.caption.removeAttribute('aria-invalid');
+        });
 
         els.photoGrid.addEventListener('click', (event) => {
           const addButton = event.target.closest('#addPhotoBtn');

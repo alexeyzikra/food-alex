@@ -326,7 +326,7 @@ function photoPath(filename) {
 
 /* ---------- Валидация записи ---------- */
 
-function parseMealFields(body, { allowFuture = false } = {}) {
+function parseMealFields(body, { allowFuture = false, requireCaption = false } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw httpError(400, 'Некорректные данные записи.');
   }
@@ -351,6 +351,9 @@ function parseMealFields(body, { allowFuture = false } = {}) {
   const caption = typeof body.caption === 'string' ? body.caption.trim() : '';
   if (caption.length > 1000) {
     throw httpError(400, 'Слишком длинная подпись.');
+  }
+  if (requireCaption && !caption) {
+    throw httpError(400, 'Добавьте подпись — без неё запись сохранить нельзя.');
   }
   return { date, slot, customType, caption };
 }
@@ -450,7 +453,7 @@ function reorderDay(date, ids) {
 }
 
 async function saveMeal(id, body) {
-  const fields = parseMealFields(body);
+  const fields = parseMealFields(body, { requireCaption: true });
   const existingRow = db.prepare('SELECT * FROM meals WHERE id = ?').get(id);
   const existingPhotos = existingRow ? getPhotosForMeal(id) : [];
   const { items, removedPhotos } = parsePhotoListForSave(body, existingPhotos);
