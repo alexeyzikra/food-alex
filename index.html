@@ -309,23 +309,29 @@
       font-weight: 400;
       font-variant-numeric: tabular-nums;
     }
-    .week-day-dot {
-      width: 5px; height: 5px;
-      margin-top: 2px;
-      border-radius: 50%;
-      background: transparent;
-    }
-    .week-day.has-entries .week-day-dot { background: var(--accent); }
     .week-day.is-today .week-day-num { color: var(--accent); }
-    .week-day.is-selected {
-      background: var(--green);
-      border-color: var(--green);
-      color: #fffdf8;
-      box-shadow: 0 12px 20px -14px rgba(53, 74, 63, .75);
+    .week-day.day-complete {
+      background: #dfece0;
+      border-color: #b9d2bd;
     }
-    .week-day.is-selected .week-day-name { color: rgba(255, 253, 248, .68); }
-    .week-day.is-selected .week-day-num { color: #fffdf8; }
-    .week-day.is-selected.has-entries .week-day-dot { background: #f1c99c; }
+    .week-day.day-incomplete {
+      background: #f8e0d8;
+      border-color: #e2b6a9;
+    }
+    .week-day.day-complete:hover:not(:disabled):not(.is-selected) {
+      background: #d3e4d5;
+      border-color: #a7c4ac;
+    }
+    .week-day.day-incomplete:hover:not(:disabled):not(.is-selected) {
+      background: #f3d2c7;
+      border-color: #d8a697;
+    }
+    .week-day.is-selected {
+      border-color: var(--green);
+      box-shadow: 0 0 0 2px var(--green), 0 12px 20px -14px rgba(53, 74, 63, .75);
+    }
+    .week-day.is-selected .week-day-name { color: var(--muted); }
+    .week-day.is-selected .week-day-num { color: var(--ink); }
 
     .day-meta {
       display: flex;
@@ -2015,32 +2021,36 @@
         const selected = parseDate(state.viewDate);
         const offset = (selected.getDay() + 6) % 7;
         const monday = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() - offset);
-        const counts = new Map();
+        const daySlots = new Map();
         state.entries.forEach((entry) => {
-          counts.set(entry.date, (counts.get(entry.date) || 0) + 1);
+          if (!daySlots.has(entry.date)) daySlots.set(entry.date, new Set());
+          daySlots.get(entry.date).add(entry.slot);
         });
 
         let markup = '';
         for (let index = 0; index < 7; index += 1) {
           const date = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
           const value = toDateStr(date);
-          const hasEntries = counts.has(value);
+          const slots = daySlots.get(value);
+          const hasEntries = Boolean(slots);
+          const hasAllMeals = hasEntries && slots.has('breakfast') && slots.has('lunch') && slots.has('dinner');
           const isFuture = value > today;
           const classes = ['week-day'];
           if (value === state.viewDate) classes.push('is-selected');
           if (value === today) classes.push('is-today');
           if (hasEntries) classes.push('has-entries');
+          if (hasAllMeals) classes.push('day-complete');
+          else if (hasEntries) classes.push('day-incomplete');
           const label = [
             WEEKDAYS_FULL[date.getDay()],
             `${date.getDate()} ${MONTHS_GEN[date.getMonth()]}`,
-            hasEntries ? 'есть записи' : '',
+            hasEntries ? (hasAllMeals ? 'есть завтрак, обед и ужин' : 'не все приёмы пищи') : '',
             value === today ? 'сегодня' : ''
           ].filter(Boolean).join(', ');
           markup += `
             <button class="${classes.join(' ')}" type="button" data-date="${value}" ${isFuture ? 'disabled' : ''} aria-label="${escapeHtml(label)}" ${value === state.viewDate ? 'aria-current="date"' : ''}>
               <span class="week-day-name">${WEEKDAYS_SHORT[date.getDay()]}</span>
               <span class="week-day-num">${date.getDate()}</span>
-              <span class="week-day-dot" aria-hidden="true"></span>
             </button>`;
         }
         els.weekStrip.innerHTML = markup;
