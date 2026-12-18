@@ -64,7 +64,7 @@
 - Тестовый сервер (без открытия видимого браузера):
 
 ```sh
-cd /Users/alexeyzikra/projects/my_food
+cd "/Users/alexeyzikra/projects/food alex"
 PORT=4790 FOOD_DATA_DIR=/tmp/chto-ya-el-test NO_OPEN=1 node server.mjs
 ```
 
